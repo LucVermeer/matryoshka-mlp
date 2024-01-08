@@ -12,5 +12,5 @@ module purge
 module load 2022
 module load Anaconda3/2022.05
 
-cd $HOME/
+cd $HOME/matryoshka-thesis
 conda env create -f vit_env.yml
