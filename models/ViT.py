@@ -1,6 +1,8 @@
 import torch
-from torch import nn
+import torch.nn as nn
+import torch.nn.functional as F
 
+from models.matryoshka_layer import MatryoshkaLayer
 from einops import rearrange, repeat
 from einops.layers.torch import Rearrange
 
@@ -12,22 +14,6 @@ def pair(t):
 
 
 # classes
-
-
-class FeedForward(nn.Module):
-    def __init__(self, dim, hidden_dim, dropout=0.0):
-        super().__init__()
-        self.net = nn.Sequential(
-            nn.LayerNorm(dim),
-            nn.Linear(dim, hidden_dim),
-            nn.GELU(),
-            nn.Dropout(dropout),
-            nn.Linear(hidden_dim, dim),
-            nn.Dropout(dropout),
-        )
-
-    def forward(self, x):
-        return self.net(x)
 
 
 class Attention(nn.Module):
@@ -69,16 +55,20 @@ class Attention(nn.Module):
 
 
 class Transformer(nn.Module):
-    def __init__(self, dim, depth, heads, dim_head, mlp_dim, dropout=0.0):
+    def __init__(
+        self, dim, depth, heads, dim_head, mlp_dim, dropout=0.0, embedding_list=None
+    ):
         super().__init__()
         self.norm = nn.LayerNorm(dim)
         self.layers = nn.ModuleList([])
-        for _ in range(depth):
+        if embedding_list is None:
+            embedding_list = [None] * depth
+        for i in range(depth):
             self.layers.append(
                 nn.ModuleList(
                     [
                         Attention(dim, heads=heads, dim_head=dim_head, dropout=dropout),
-                        FeedForward(dim, mlp_dim, dropout=dropout),
+                        MatryoshkaLayer(dim, mlp_dim, dropout, m=embedding_list[i]),
                     ]
                 )
             )
@@ -106,11 +96,17 @@ class ViT(nn.Module):
         channels=3,
         dim_head=64,
         dropout=0.0,
-        emb_dropout=0.0
+        emb_dropout=0.0,
+        embedding_list=None,
     ):
         super().__init__()
         image_height, image_width = pair(image_size)
         patch_height, patch_width = pair(patch_size)
+
+        if embedding_list is not None:
+            assert (
+                len(embedding_list) == depth
+            ), "depth of embedding_list must match depth of transformer"
 
         assert (
             image_height % patch_height == 0 and image_width % patch_width == 0
@@ -138,7 +134,9 @@ class ViT(nn.Module):
         self.cls_token = nn.Parameter(torch.randn(1, 1, dim))
         self.dropout = nn.Dropout(emb_dropout)
 
-        self.transformer = Transformer(dim, depth, heads, dim_head, mlp_dim, dropout)
+        self.transformer = Transformer(
+            dim, depth, heads, dim_head, mlp_dim, dropout, embedding_list=embedding_list
+        )
 
         self.pool = pool
         self.to_latent = nn.Identity()
