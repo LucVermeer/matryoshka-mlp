@@ -1,4 +1,12 @@
-from models.vit import ViT
+import sys
+from pathlib import Path
+
+current_dir = Path(__file__).resolve().parent
+root_dir = current_dir.parent
+sys.path.append(str(root_dir))
+
+
+from models.ViT import ViT
 import torch
 
 v = ViT(
@@ -16,3 +24,4 @@ v = ViT(
 if __name__ == "__main__":
     img = torch.randn(1, 3, 256, 256)
     preds = v(img)
+    print(preds)
