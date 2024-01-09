@@ -13,5 +13,6 @@ module load 2022
 module load Anaconda3/2022.05
 
 cd $HOME/matryoshka-thesis
+git pull
 source activate vit_env
 srun python inference/infer.py
