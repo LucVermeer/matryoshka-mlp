@@ -29,7 +29,7 @@ def try_new_key(pretrained_dict, custom_dict):
                 custom_dict[new_key] = pretrained_dict[key]
             else:
                 print(
-                    f"Layer {key}: Not found in custom model, and {new_key} does not exist"
+                    f"XXX - Layer {key}: Not found in custom model, and {new_key} does not exist"
                 )
     return custom_dict
 
@@ -43,7 +43,7 @@ def map_key(old_name):
         # Map '0' to 'linear1' and '1' to 'linear2'
         if parts[4] == "0":
             parts[4] = "linear1"
-        elif parts[4] == "1":
+        elif parts[4] == "3":
             parts[4] = "linear2"
 
     # Join the parts back into a string
@@ -88,4 +88,8 @@ if __name__ == "__main__":
 
     compare_state_dicts(pretrained_state_dict, matryoshka_state_dict)
     matryoshka_state_dict = try_new_key(pretrained_state_dict, matryoshka_state_dict)
+
+    # Save the new state dict
+    torch.save(matryoshka_state_dict, "weights/vit_b_16_mat.pth")
+
     # compare_state_dicts(pretrained_state_dict, matryoshka_state_dict)
