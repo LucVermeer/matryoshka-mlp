@@ -2,7 +2,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from models.matryoshka_layer import MatryoshkaLayer
+# from models.matryoshka_layer import MatryoshkaLayer, FeedForward
 from einops import rearrange, repeat
 from einops.layers.torch import Rearrange
 
@@ -14,6 +14,30 @@ def pair(t):
 
 
 # classes
+
+
+# Matryoshka Layer with slicing
+class MatryoshkaLayer(nn.Module):
+    def __init__(self, dim, hidden_dim, dropout=0.0, m=None):
+        super().__init__()
+        self.m = m if m is not None else hidden_dim
+
+        self.norm = nn.LayerNorm(dim)
+        self.linear1 = nn.Linear(dim, hidden_dim, bias=True)
+        self.linear2 = nn.Linear(hidden_dim, dim, bias=True)
+        self.gelu = nn.GELU()
+        self.dropout = nn.Dropout(dropout)
+
+    def forward(self, x):
+        x = self.norm(x)
+        # Apply first linear layer with sliced columns
+        x = F.linear(x, self.linear1.weight[: self.m, :], self.linear1.bias[: self.m])
+        x = self.dropout(self.gelu(x))
+        # Apply second linear layer with sliced rows
+        x = F.linear(x, self.linear2.weight[:, : self.m], self.linear2.bias)
+        print(self.m)
+        x = self.dropout(x)
+        return x
 
 
 class Attention(nn.Module):
@@ -63,6 +87,7 @@ class Transformer(nn.Module):
         self.layers = nn.ModuleList([])
         if embedding_list is None:
             embedding_list = [None] * depth
+
         for i in range(depth):
             self.layers.append(
                 nn.ModuleList(
@@ -97,16 +122,22 @@ class ViT(nn.Module):
         dim_head=64,
         dropout=0.0,
         emb_dropout=0.0,
+        matryoshka_layer=False,
         embedding_list=None,
     ):
         super().__init__()
         image_height, image_width = pair(image_size)
         patch_height, patch_width = pair(patch_size)
 
+        self.matryoshka_layer = matryoshka_layer
+
         if embedding_list is not None:
             assert (
                 len(embedding_list) == depth
             ), "depth of embedding_list must match depth of transformer"
+            # assert (
+            #     matryoshka_layer
+            # ), "matryoshka_layer must be True when using embedding_list"
 
         assert (
             image_height % patch_height == 0 and image_width % patch_width == 0

@@ -1,26 +1,25 @@
 name: vit_env
 channels:
   - pytorch
-  - nvidia
   - conda-forge
   - defaults
 dependencies:
-  - python=3.11.5
-  - pip=23.3.1
-  - pytorch-cuda=11.8
-  - pytorch=2.1.0
-  - torchvision=0.16.0
-  - torchaudio=2.1.0
+  - python=3.11
+  - pytorch
+  - torchvision
+  - torchaudio
+  - cudatoolkit=11.8  # specify compatible CUDA version here
+  - pip
   - pip:
     - einops
     - pyyaml
-    - pytorch-lightning==2.1.0
-    - tensorboard==2.14.1
-    - tabulate>=0.8.9
-    - tqdm>=4.62.3
-    - pillow>=8.0.1
-    - notebook>=6.4.5
-    - jupyterlab>=3.2.1
-    - matplotlib>=3.4.3
-    - seaborn>=0.11.2
-    - ipywidgets>=7.6.5
+    - pytorch-lightning  # removed the version to let conda resolve the best one
+    - tensorboard
+    - tabulate
+    - tqdm
+    - pillow
+    - notebook
+    - jupyterlab
+    - matplotlib
+    - seaborn
+    - ipywidgets
