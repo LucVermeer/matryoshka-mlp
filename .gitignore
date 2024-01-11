@@ -1,3 +1,4 @@
 **/__pycache__/
 # Ignore weights
 weights/
+weights/vit_b_16_mat.pth
