@@ -18,6 +18,39 @@ def compare_state_dicts(pretrained_dict, custom_dict):
             print(f"Layer {key}: Unique to custom model")
 
 
+def try_new_key(pretrained_dict, custom_dict):
+    for key in pretrained_dict.keys():
+        if key not in custom_dict:
+            new_key = map_key(key)
+            if new_key in custom_dict:
+                print(
+                    f"Layer {key}: Not found in custom model, but {new_key} exists, copying weights to {new_key}"
+                )
+                custom_dict[new_key] = pretrained_dict[key]
+            else:
+                print(
+                    f"Layer {key}: Not found in custom model, and {new_key} does not exist"
+                )
+    return custom_dict
+
+
+def map_key(old_name):
+    # Split the name into parts
+    parts = old_name.split(".")
+
+    # Check if the name fits the expected pattern
+    if len(parts) > 4 and parts[2].startswith("encoder_layer_") and parts[3] == "mlp":
+        # Map '0' to 'linear1' and '1' to 'linear2'
+        if parts[4] == "0":
+            parts[4] = "linear1"
+        elif parts[4] == "1":
+            parts[4] = "linear2"
+
+    # Join the parts back into a string
+    new_name = ".".join(parts)
+    return new_name
+
+
 if __name__ == "__main__":
     pretrained_model = vit_b_16(weights=ViT_B_16_Weights.IMAGENET1K_V1)
     # print(pretrained_model)
@@ -49,7 +82,10 @@ if __name__ == "__main__":
     matryoshka_vit.load_state_dict(pretrained_model.state_dict(), strict=False)
     pretrained_state_dict = pretrained_model.state_dict()
     matryoshka_state_dict = matryoshka_vit.state_dict()
+
     # for key1, key2 in zip(pretrained_state_dict.keys(), matryoshka_state_dict.keys()):
     #     print(key1, "----", key2)
 
     compare_state_dicts(pretrained_state_dict, matryoshka_state_dict)
+    matryoshka_state_dict = try_new_key(pretrained_state_dict, matryoshka_state_dict)
+    # compare_state_dicts(pretrained_state_dict, matryoshka_state_dict)
