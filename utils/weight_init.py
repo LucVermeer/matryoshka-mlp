@@ -1,7 +1,6 @@
 import torch
-from torchvision.models import ViT_B_16_Weights
+from torchvision.models import ViT_B_16_Weights, vit_b_16
 from models.vit_b_16 import VisionTransformer
-from torchvision.models import vit_b_16
 
 
 def compare_state_dicts(pretrained_dict, custom_dict):
@@ -20,11 +19,10 @@ def compare_state_dicts(pretrained_dict, custom_dict):
 
 
 if __name__ == "__main__":
-    weights = ViT_B_16_Weights.IMAGENET1K_V1
-    # print(weights)
-    pretrained_model = vit_b_16(weights=weights)
+    pretrained_model = vit_b_16(weights=ViT_B_16_Weights.IMAGENET1K_V1)
+    # print(pretrained_model)
     matryoshka_vit = VisionTransformer(
-        image_size=256,
+        image_size=224,
         patch_size=16,
         hidden_dim=768,
         num_heads=12,
@@ -48,7 +46,7 @@ if __name__ == "__main__":
     )
     # Inject the pretrained weights into the custom model
     # Load weights into compatible layers
-    # matryoshka_vit.load_state_dict(pretrained_model.state_dict(), strict=False)
+    matryoshka_vit.load_state_dict(pretrained_model.state_dict(), strict=False)
     pretrained_state_dict = pretrained_model.state_dict()
     matryoshka_state_dict = matryoshka_vit.state_dict()
     # for key1, key2 in zip(pretrained_state_dict.keys(), matryoshka_state_dict.keys()):
