@@ -6,6 +6,7 @@ from models.vit_b_16 import VisionTransformer
 import random
 
 DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/test"
+NUM_LAYERS = 12
 
 
 def load_data(image_size, subset_percent=0.0001):
@@ -52,14 +53,19 @@ def main():
     image_size = 224
     test_loader = load_data(image_size)
 
-    m_lists = [[3072] * 12, [1536] * 12, [768] * 12, [384] * 12]
+    m_lists = [
+        [3072] * NUM_LAYERS,
+        [1536] * NUM_LAYERS,
+        [768] * NUM_LAYERS,
+        [384] * NUM_LAYERS,
+    ]
     for m_list in m_lists:
         model = VisionTransformer(
             image_size=image_size,
             patch_size=16,
             hidden_dim=768,
             num_heads=12,
-            num_layers=12,
+            num_layers=NUM_LAYERS,
             mlp_dim=3072,
             num_classes=1000,
             dropout=0.0,
