@@ -4,9 +4,47 @@ from torchvision import datasets, transforms
 from functools import partial
 from models.vit_b_16 import VisionTransformer
 import random
+import xml.etree.ElementTree as ET
+from PIL import Image
+import os
 
-DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/test"
+
+DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/val"
+LABEL_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Annotations/CLS-LOC/val"
 NUM_LAYERS = 12
+
+
+def parse_xml_label(xml_file):
+    tree = ET.parse(xml_file)
+    root = tree.getroot()
+    # Adjust this according to the structure of your XML files
+    object = root.find("object")
+    label = object.find("name").text
+    return label
+
+
+class CustomImageNetDataset(torch.utils.data.Dataset):
+    def __init__(self, data_path, label_path, transform=None):
+        self.data_path = data_path
+        self.label_path = label_path
+        self.transform = transform
+        self.data = os.listdir(data_path)
+
+    def __len__(self):
+        return len(self.data)
+
+    def __getitem__(self, idx):
+        img_name = self.data[idx]
+        img_path = os.path.join(self.data_path, img_name)
+        img = Image.open(img_path).convert("RGB")
+
+        xml_path = os.path.join(self.label_path, img_name.replace(".JPEG", ".xml"))
+        label = parse_xml_label(xml_path)
+
+        if self.transform:
+            img = self.transform(img)
+
+        return img, label
 
 
 def load_data(image_size, subset_percent=0.0001):
@@ -17,7 +55,7 @@ def load_data(image_size, subset_percent=0.0001):
         ]
     )
 
-    full_dataset = datasets.ImageFolder(root=DATA_PATH, transform=transform)
+    full_dataset = CustomImageNetDataset(DATA_PATH, LABEL_PATH, transform)
 
     subset_size = int(len(full_dataset) * subset_percent)
     subset_indices = random.sample(range(len(full_dataset)), subset_size)
