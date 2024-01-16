@@ -7,6 +7,7 @@ import random
 import xml.etree.ElementTree as ET
 from PIL import Image
 import os
+from pathlib import Path
 
 
 DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/val"
@@ -111,9 +112,7 @@ def main():
             m_list=m_list,
         ).to(device)
 
-        model.load_state_dict(
-            torch.load("$HOME/matryoshka-thesis/weights/vit_b_16_mat.pth")
-        )
+        model.load_state_dict(torch.load(Path("weights/vit_b_16_mat.pth")))
 
         accuracy = evaluate_model(model, test_loader, device)
         print(f"m_list={m_list[0]}: Accuracy = {accuracy}%")
