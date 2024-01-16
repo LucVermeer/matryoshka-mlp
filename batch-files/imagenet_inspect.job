@@ -15,5 +15,5 @@ module load Anaconda3/2022.05
 cd $HOME/matryoshka-thesis
 source activate vit_env
 
-cd /scratch-nvme/ml-datasets/imagenet/
+cd ../../scratch-nvme/ml-datasets/imagenet/
 ls
