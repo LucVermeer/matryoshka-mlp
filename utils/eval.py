@@ -59,6 +59,7 @@ def main():
         [768] * NUM_LAYERS,
         [384] * NUM_LAYERS,
     ]
+
     for m_list in m_lists:
         model = VisionTransformer(
             image_size=image_size,
