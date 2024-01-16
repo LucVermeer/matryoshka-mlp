@@ -8,7 +8,7 @@ import random
 DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/test"
 
 
-def load_data(image_size, subset_percent=0.01):
+def load_data(image_size, subset_percent=0.0001):
     transform = transforms.Compose(
         [
             transforms.Resize((image_size, image_size)),
@@ -30,17 +30,20 @@ def load_data(image_size, subset_percent=0.01):
 
 def evaluate_model(model, test_loader, device):
     model.eval()
-    correct = 0
+    correct_top1 = 0
+    correct_top5 = 0
     total = 0
     with torch.no_grad():
         for images, labels in test_loader:
             images, labels = images.to(device), labels.to(device)
             outputs = model(images)
-            _, predicted = torch.max(outputs.data, 1)
+            _, top5_preds = torch.topk(outputs.data, k=5, dim=1)
+            correct_top1 += (top5_preds[:, 0] == labels).sum().item()
+            correct_top5 += (top5_preds == labels.view(-1, 1)).sum().item()
             total += labels.size(0)
-            correct += (predicted == labels).sum().item()
-    accuracy = 100 * correct / total
-    return accuracy
+    top1_accuracy = 100 * correct_top1 / total
+    top5_accuracy = 100 * correct_top5 / total
+    return top1_accuracy, top5_accuracy
 
 
 def main():
