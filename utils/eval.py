@@ -21,6 +21,9 @@ DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/val"
 LABEL_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Annotations/CLS-LOC/val"
 NUM_LAYERS = 12
 IMAGE_SIZE = 224
+CLASSES_FILE = (
+    "/scratch-nvme/ml-datasets/imagenet/ILSVRC/ImageSets/CLS-LOC/LOC_synset_mapping.txt"
+)
 
 
 def parse_xml_label(xml_file):
@@ -31,12 +34,19 @@ def parse_xml_label(xml_file):
     return label
 
 
+def load_class_index_mapping(classes_file):
+    with open(classes_file, "r") as file:
+        lines = file.readlines()
+    return {line.split()[0]: idx for idx, line in enumerate(lines)}
+
+
 class CustomImageNetDataset(torch.utils.data.Dataset):
-    def __init__(self, data_path, label_path, transform=None):
+    def __init__(self, data_path, label_path, classes_file, transform=None):
         self.data_path = data_path
         self.label_path = label_path
         self.transform = transform
         self.data = os.listdir(data_path)
+        self.label_mapping = load_class_index_mapping(classes_file)
 
     def __len__(self):
         return len(self.data)
@@ -47,7 +57,8 @@ class CustomImageNetDataset(torch.utils.data.Dataset):
         img = Image.open(img_path).convert("RGB")
 
         xml_path = os.path.join(self.label_path, img_name.replace(".JPEG", ".xml"))
-        label = parse_xml_label(xml_path)
+        label_wordnet_id = parse_xml_label(xml_path)
+        label = self.label_mapping[label_wordnet_id]
 
         if self.transform:
             img = self.transform(img)
@@ -83,7 +94,7 @@ def evaluate_model(model, test_loader, device):
     with torch.no_grad():
         for images, labels in test_loader:
             # log label
-            logging.info(f"Label: {labels}")
+            print(f"Label: {labels}")
             images, labels = images.to(device), labels.to(device)
             outputs = model(images)
             _, top5_preds = torch.topk(outputs.data, k=5, dim=1)
@@ -98,8 +109,7 @@ def evaluate_model(model, test_loader, device):
 def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     assert device.type == "cuda"
-
-    test_loader = load_data(IMAGE_SIZE)
+    test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE)
 
     m_lists = [
         [3072] * NUM_LAYERS,
