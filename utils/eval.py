@@ -64,7 +64,7 @@ class CustomImageNetDataset(torch.utils.data.Dataset):
         return img, label
 
 
-def load_data(image_size, classes_file, subset_percent=0.0001):
+def load_data(image_size, classes_file, subset_percent=0.01):
     transform = transforms.Compose(
         [
             transforms.Resize((image_size, image_size)),
@@ -92,7 +92,7 @@ def evaluate_model(model, test_loader, device):
     with torch.no_grad():
         for images, labels in test_loader:
             # log label
-            print(f"Label: {labels}")
+            # print(f"Label: {labels}")
             images, labels = images.to(device), labels.to(device)
             outputs = model(images)
             _, top5_preds = torch.topk(outputs.data, k=5, dim=1)
