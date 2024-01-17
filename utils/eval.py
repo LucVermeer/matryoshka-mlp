@@ -3,6 +3,7 @@ import torch.nn as nn
 from torchvision import datasets, transforms
 from functools import partial
 from models.vit_b_16 import VisionTransformer
+from torchvision.models import vit_b_16, ViT_B_16_Weights
 import random
 import xml.etree.ElementTree as ET
 from PIL import Image
@@ -133,6 +134,10 @@ def main():
 
         accuracy = evaluate_model(model, test_loader, device)
         print(f"m_list={m_list[0]}: Accuracy = {accuracy}%")
+
+    pretrained_model = vit_b_16(weights=ViT_B_16_Weights.IMAGENET1K_V1)
+    accuracy = evaluate_model(pretrained_model, test_loader, device)
+    print(f"Pretrained: Accuracy = {accuracy}%")
 
 
 if __name__ == "__main__":
