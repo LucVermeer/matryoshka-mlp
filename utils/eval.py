@@ -66,7 +66,7 @@ class CustomImageNetDataset(torch.utils.data.Dataset):
         return img, label
 
 
-def load_data(image_size, subset_percent=0.0001):
+def load_data(image_size, classes_file, subset_percent=0.0001):
     transform = transforms.Compose(
         [
             transforms.Resize((image_size, image_size)),
@@ -74,7 +74,7 @@ def load_data(image_size, subset_percent=0.0001):
         ]
     )
 
-    full_dataset = CustomImageNetDataset(DATA_PATH, LABEL_PATH, transform)
+    full_dataset = CustomImageNetDataset(DATA_PATH, LABEL_PATH, classes_file, transform)
 
     subset_size = int(len(full_dataset) * subset_percent)
     subset_indices = random.sample(range(len(full_dataset)), subset_size)
