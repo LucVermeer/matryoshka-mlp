@@ -9,6 +9,13 @@ from PIL import Image
 import os
 from pathlib import Path
 
+# Init logging
+import logging
+
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
+)
+
 
 DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/val"
 LABEL_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Annotations/CLS-LOC/val"
@@ -19,7 +26,6 @@ IMAGE_SIZE = 224
 def parse_xml_label(xml_file):
     tree = ET.parse(xml_file)
     root = tree.getroot()
-    # Adjust this according to the structure of your XML files
     object = root.find("object")
     label = object.find("name").text
     return label
@@ -76,6 +82,8 @@ def evaluate_model(model, test_loader, device):
     total = 0
     with torch.no_grad():
         for images, labels in test_loader:
+            # log label
+            logging.info(f"Label: {labels}")
             images, labels = images.to(device), labels.to(device)
             outputs = model(images)
             _, top5_preds = torch.topk(outputs.data, k=5, dim=1)
