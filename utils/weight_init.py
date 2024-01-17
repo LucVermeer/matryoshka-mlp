@@ -90,6 +90,7 @@ if __name__ == "__main__":
             num_classes=1000,
             m_list=[3072, 1536, 768, 384, 3072, 1536, 768, 384, 3072, 1536, 768, 384],
         )
+
         matryoshka_vit.load_state_dict(pretrained_model.state_dict(), strict=False)
         pretrained_state_dict = pretrained_model.state_dict()
         matryoshka_state_dict = matryoshka_vit.state_dict()
