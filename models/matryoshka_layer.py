@@ -32,7 +32,7 @@ class MatryoshkaLayer(nn.Module):
 
     def forward(self, x):
         x = self.norm(x)
-        print(self.m)
+        # print(self.m)
         # Apply first linear layer with sliced columns
         x = F.linear(x, self.linear1.weight[: self.m, :], self.linear1.bias[: self.m])
         x = self.dropout(self.gelu(x))
