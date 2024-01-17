@@ -21,9 +21,7 @@ DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/val"
 LABEL_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Annotations/CLS-LOC/val"
 NUM_LAYERS = 12
 IMAGE_SIZE = 224
-CLASSES_FILE = (
-    "/scratch-nvme/ml-datasets/imagenet/ILSVRC/ImageSets/CLS-LOC/LOC_synset_mapping.txt"
-)
+CLASSES_FILE = "/scratch-nvme/ml-datasets/imagenet/LOC_synset_mapping.txt"
 
 
 def parse_xml_label(xml_file):
