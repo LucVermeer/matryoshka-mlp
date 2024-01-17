@@ -13,6 +13,7 @@ from pathlib import Path
 DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/val"
 LABEL_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Annotations/CLS-LOC/val"
 NUM_LAYERS = 12
+IMAGE_SIZE = 224
 
 
 def parse_xml_label(xml_file):
@@ -89,8 +90,8 @@ def evaluate_model(model, test_loader, device):
 def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     assert device.type == "cuda"
-    image_size = 224
-    test_loader = load_data(image_size)
+
+    test_loader = load_data(IMAGE_SIZE)
 
     m_lists = [
         [3072] * NUM_LAYERS,
@@ -101,7 +102,7 @@ def main():
 
     for m_list in m_lists:
         model = VisionTransformer(
-            image_size=image_size,
+            image_size=IMAGE_SIZE,
             patch_size=16,
             hidden_dim=768,
             num_heads=12,
