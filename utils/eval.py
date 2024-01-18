@@ -9,6 +9,7 @@ import xml.etree.ElementTree as ET
 from PIL import Image
 import os
 from pathlib import Path
+import time
 
 # Init logging
 import logging
@@ -136,6 +137,13 @@ def main():
 
         model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
 
+        start = time.time()
+        accuracy = evaluate_model(model, test_loader, device)
+        end = time.time()
+
+        print(f"m_list={m_list[0]}: Accuracy = {accuracy}%")
+        print(f"m_list={m_list[0]}: Time = {end - start}")
+
     # print(pretrained_model.state_dict().keys())
     # # Write state dict keys to a txt file
     # with open("weights/vit_b_16_mat_vanilla.txt", "w") as file:
@@ -151,8 +159,6 @@ def main():
     #         file.write(key + "\n")
 
     # print(model.state_dict().keys())
-    accuracy = evaluate_model(model, test_loader, device)
-    print(f"m_list={m_list[0]}: Accuracy = {accuracy}%")
 
 
 if __name__ == "__main__":
