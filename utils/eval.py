@@ -107,12 +107,13 @@ def evaluate_model(model, test_loader, device):
 
 def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    assert device.type == "cuda"
+    assert device.type == "cuda"s
     test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE)
 
-    pretrained_model = vit_b_16(weights=ViT_B_16_Weights.IMAGENET1K_V1).to(device)
-    accuracy = evaluate_model(pretrained_model, test_loader, device)
-    print(f"Pretrained: Accuracy = {accuracy}%")
+    # pretrained_model = vit_b_16(weights=ViT_B_16_Weights.IMAGENET1K_V1).to(device)
+    # accuracy = evaluate_model(pretrained_model, test_loader, device)
+    # print(f"Pretrained: Accuracy = {accuracy}%")
+    # print state dict
 
     m_lists = [
         [3072] * NUM_LAYERS,
@@ -136,8 +137,23 @@ def main():
 
         model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
 
-        accuracy = evaluate_model(model, test_loader, device)
-        print(f"m_list={m_list[0]}: Accuracy = {accuracy}%")
+    # print(pretrained_model.state_dict().keys())
+    # # Write state dict keys to a txt file
+    # with open("weights/vit_b_16_mat_vanilla.txt", "w") as file:
+    #     for key in pretrained_model.state_dict().keys():
+    #         file.write(key + "\n")
+
+    # with open("weights/vit_b_16_mat.txt", "w") as file:
+    #     for key in model.state_dict().keys():
+    #         file.write(key + "\n")
+
+    # with open("weights/weight_keys.txt", "w") as file:
+    #     for key in torch.load("weights/vit_b_16_mat.pth").keys():
+    #         file.write(key + "\n")
+
+    # print(model.state_dict().keys())
+    accuracy = evaluate_model(model, test_loader, device)
+    print(f"m_list={m_list[0]}: Accuracy = {accuracy}%")
 
 
 if __name__ == "__main__":

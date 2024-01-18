@@ -24,14 +24,14 @@ class MatryoshkaLayer(nn.Module):
         super().__init__()
         self.m = m if m is not None else hidden_dim
 
-        self.norm = nn.LayerNorm(dim)
+        # self.norm = nn.LayerNorm(dim)
         self.linear1 = nn.Linear(dim, hidden_dim, bias=True)
         self.linear2 = nn.Linear(hidden_dim, dim, bias=True)
         self.gelu = nn.GELU()
         self.dropout = nn.Dropout(dropout)
 
     def forward(self, x):
-        x = self.norm(x)
+        # x = self.norm(x)
         # print(self.m)
         # Apply first linear layer with sliced columns
         x = F.linear(x, self.linear1.weight[: self.m, :], self.linear1.bias[: self.m])
