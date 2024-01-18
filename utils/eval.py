@@ -110,6 +110,10 @@ def main():
     assert device.type == "cuda"
     test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE)
 
+    pretrained_model = vit_b_16(weights=ViT_B_16_Weights.IMAGENET1K_V1)
+    accuracy = evaluate_model(pretrained_model, test_loader, device)
+    print(f"Pretrained: Accuracy = {accuracy}%")
+
     m_lists = [
         [3072] * NUM_LAYERS,
         [1536] * NUM_LAYERS,
@@ -134,10 +138,6 @@ def main():
 
         accuracy = evaluate_model(model, test_loader, device)
         print(f"m_list={m_list[0]}: Accuracy = {accuracy}%")
-
-    pretrained_model = vit_b_16(weights=ViT_B_16_Weights.IMAGENET1K_V1)
-    accuracy = evaluate_model(pretrained_model, test_loader, device)
-    print(f"Pretrained: Accuracy = {accuracy}%")
 
 
 if __name__ == "__main__":
