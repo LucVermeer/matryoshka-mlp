@@ -107,7 +107,6 @@ def evaluate_model(model, test_loader, device):
 
 def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    assert device.type == "cuda"s
     test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE)
 
     # pretrained_model = vit_b_16(weights=ViT_B_16_Weights.IMAGENET1K_V1).to(device)
