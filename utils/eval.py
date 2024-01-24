@@ -144,22 +144,6 @@ def main():
         print(f"m_list={m_list[0]}: Accuracy = {accuracy}%")
         print(f"m_list={m_list[0]}: Time = {end - start}")
 
-    # print(pretrained_model.state_dict().keys())
-    # # Write state dict keys to a txt file
-    # with open("weights/vit_b_16_mat_vanilla.txt", "w") as file:
-    #     for key in pretrained_model.state_dict().keys():
-    #         file.write(key + "\n")
-
-    # with open("weights/vit_b_16_mat.txt", "w") as file:
-    #     for key in model.state_dict().keys():
-    #         file.write(key + "\n")
-
-    # with open("weights/weight_keys.txt", "w") as file:
-    #     for key in torch.load("weights/vit_b_16_mat.pth").keys():
-    #         file.write(key + "\n")
-
-    # print(model.state_dict().keys())
-
 
 if __name__ == "__main__":
     main()

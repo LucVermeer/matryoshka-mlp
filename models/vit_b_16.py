@@ -67,7 +67,7 @@ class EncoderBlock(nn.Module):
         self.ln_2 = norm_layer(hidden_dim)
         self.mlp = MatryoshkaLayer(hidden_dim, mlp_dim, dropout, m=m)
 
-    def forward(self, input: torch.Tensor):
+    def forward(self, input: torch.Tensor, collect_abs_outputs: bool = False):
         torch._assert(
             input.dim() == 3,
             f"Expected (batch_size, seq_length, hidden_dim) got {input.shape}",
@@ -79,6 +79,8 @@ class EncoderBlock(nn.Module):
 
         y = self.ln_2(x)
         y = self.mlp(y)
+        if collect_abs_outputs:
+            return x + y, self.mlp.get_absolute_output(y)
         return x + y
 
 

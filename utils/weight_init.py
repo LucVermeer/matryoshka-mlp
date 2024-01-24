@@ -3,6 +3,7 @@ import torch
 from torchvision.models import vit_b_16, ViT_B_16_Weights
 from models.vit_b_16 import VisionTransformer
 
+
 # Configure logging
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
