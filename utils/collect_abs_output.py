@@ -189,7 +189,7 @@ def main():
     model.eval()
 
     neuron_importance = collect_neuron_importance(model, test_loader, device)
-    plot_scores(neuron_importance, n_neurons=100)
+    plot_scores(neuron_importance, n_neurons=768)
 
 
 if __name__ == "__main__":
