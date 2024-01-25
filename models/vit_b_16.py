@@ -312,7 +312,7 @@ class VisionTransformer(nn.Module):
         x = torch.cat([batch_class_token, x], dim=1)
 
         if self.collect_abs_outputs:
-            x, abs_output = self.encoder(x)
+            x, abs_output = self.encoder(x, collect_abs_outputs=True)
         else:
             x = self.encoder(x)
 
