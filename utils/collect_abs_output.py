@@ -12,6 +12,7 @@ from pathlib import Path
 import time
 from collections import defaultdict
 import matplotlib.pyplot as plt
+from utils.dummy_data import load_dummy_data
 
 # Init logging
 import logging
@@ -127,54 +128,51 @@ def collect_neuron_importance(model, test_loader, device):
     return abs_outputs_collection
 
 
-def plot_neuron_importance(neuron_importance):
-    num_layers = len(neuron_importance)
-    plt.figure(figsize=(15, num_layers * 5))
+def process_layer_outputs(layer_outputs):
+    # Concatenate all batches
+    concatenated = torch.cat(layer_outputs, dim=0)
 
-    for i, (layer_idx, abs_outputs) in enumerate(neuron_importance.items()):
-        # Stack all absolute outputs for this layer
-        layer_outputs = torch.stack(abs_outputs)
+    # Compute the mean and std across B and T dimensions
+    mean_scores = concatenated.mean(dim=[0, 1])
+    std_scores = concatenated.std(dim=[0, 1])
 
-        # Verify the shape of layer_outputs
-        print(f"Layer {layer_idx} output shape: {layer_outputs.shape}")  # For debugging
+    # Sort scores and select top 50
+    top_scores, top_indices = torch.topk(mean_scores, 50, sorted=True)
+    top_stds = std_scores[top_indices]
 
-        # Calculate mean and std along the batch and sequence dimension
-        mean_scores = layer_outputs.mean(
-            dim=[0, 1]
-        )  # Averaging across batch and sequence
-        std_scores = layer_outputs.std(dim=[0, 1])  # Std. dev across batch and sequence
+    return top_scores, top_stds
 
-        # Check the size of mean_scores
-        print(
-            f"Layer {layer_idx} mean scores size: {mean_scores.shape}"
-        )  # For debugging
 
-        # Sort neurons based on mean score and select top 50
-        top_neurons = torch.argsort(mean_scores, descending=True)[:50]
-        if top_neurons.max() >= mean_scores.size(0):
-            print(
-                f"Error: Index out of bounds in Layer {layer_idx}. Max index: {top_neurons.max()}, Mean scores size: {mean_scores.size(0)}"
-            )
-            continue
+def plot_scores(neuron_importance):
+    plt.figure(figsize=(15, 10))
+    max_score = max(
+        [
+            process_layer_outputs(layer_outputs)[0].max()
+            for layer_outputs in neuron_importance.values()
+        ]
+    )
 
-        top_mean_scores = mean_scores[top_neurons]
-        top_std_scores = std_scores[top_neurons]
+    for i, (layer_idx, layer_outputs) in enumerate(neuron_importance.items()):
+        top_scores, top_stds = process_layer_outputs(layer_outputs)
 
         # Plotting
-        plt.subplot(num_layers, 1, i + 1)
-        plt.errorbar(range(50), top_mean_scores, yerr=top_std_scores, fmt="o")
-        plt.title(f"Layer {layer_idx} - Top 50 Neurons")
+        plt.subplot(3, 4, i + 1)
+        plt.errorbar(range(1, 51), top_scores, yerr=top_stds, fmt="o")
+        plt.title(f"Layer {layer_idx}")
+        plt.ylim(0, max_score)
         plt.xlabel("Neuron Rank")
-        plt.ylabel("Mean Score (with Std Dev)")
+        plt.ylabel("Score")
         plt.grid(True)
 
     plt.tight_layout()
+    plt.show()
     plt.savefig("assets/neuron_importance.png")
 
 
 def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE)
+    # test_loader = load_dummy_data(IMAGE_SIZE, num_classes=1000)
     model = VisionTransformer(
         image_size=IMAGE_SIZE,
         patch_size=16,
@@ -191,7 +189,7 @@ def main():
     model.eval()
 
     neuron_importance = collect_neuron_importance(model, test_loader, device)
-    plot_neuron_importance(neuron_importance)
+    plot_scores(neuron_importance)
 
 
 if __name__ == "__main__":
