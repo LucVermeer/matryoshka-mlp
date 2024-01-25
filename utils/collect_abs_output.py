@@ -26,6 +26,7 @@ LABEL_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Annotations/CLS-LOC/val"
 NUM_LAYERS = 12
 IMAGE_SIZE = 224
 CLASSES_FILE = "/scratch-nvme/ml-datasets/imagenet/LOC_synset_mapping.txt"
+BATCH_SIZE = 64
 
 
 def parse_xml_label(xml_file):
@@ -83,7 +84,7 @@ def load_data(image_size, classes_file, subset_percent=0.001):
 
     subset_dataset = torch.utils.data.Subset(full_dataset, subset_indices)
     test_loader = torch.utils.data.DataLoader(
-        subset_dataset, batch_size=64, shuffle=False
+        subset_dataset, batch_size=BATCH_SIZE, shuffle=False
     )
     return test_loader
 
@@ -133,6 +134,9 @@ def plot_neuron_importance(neuron_importance):
     for i, (layer_idx, abs_outputs) in enumerate(neuron_importance.items()):
         # Stack all absolute outputs for this layer
         layer_outputs = torch.stack(abs_outputs)
+
+        print(f"Layer {layer_idx} - Shape: {layer_outputs.shape}")
+        print("Calculating mean and std...")
 
         # Calculate mean and std along the batch dimension
         mean_scores = layer_outputs.mean(dim=0).mean(
