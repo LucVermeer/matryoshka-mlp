@@ -321,7 +321,7 @@ class VisionTransformer(nn.Module):
 
         x = self.heads(x)
 
-        if collect_abs_outputs:
+        if self.collect_abs_outputs:
             return x, abs_output
         return x
 
