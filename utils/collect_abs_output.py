@@ -174,8 +174,7 @@ def main():
         collect_abs_outputs=True,
     ).to(device)
 
-    weights = ViT_B_16_Weights.IMAGENET1K_V1
-    model.load_state_dict(vit_b_16(weights=weights).state_dict())
+    model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
     model.eval()
 
     neuron_importance = collect_neuron_importance(model, test_loader, device)

@@ -15,5 +15,4 @@ module load Anaconda3/2022.05
 cd $HOME/matryoshka-thesis
 source activate vit_env
 
-git pull
 srun python -m utils.collect_abs_output
