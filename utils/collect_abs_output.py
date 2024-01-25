@@ -132,6 +132,8 @@ def process_layer_outputs(layer_outputs, n_neurons=100):
     # Concatenate all batches
     concatenated = torch.cat(layer_outputs, dim=0)
 
+    print(f"Shape of concatenated: {concatenated.shape}")
+
     # Compute the mean and std across B and T dimensions
     mean_scores = concatenated.mean(dim=[0, 1])
     std_scores = concatenated.std(dim=[0, 1])
