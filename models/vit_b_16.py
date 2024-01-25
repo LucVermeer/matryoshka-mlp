@@ -77,10 +77,10 @@ class EncoderBlock(nn.Module):
         x = self.dropout(x)
         x = x + input
 
-        y = self.ln_2(x)
-        y = self.mlp(y)
+        z = self.ln_2(x)
+        y = self.mlp(z)
         if collect_abs_outputs:
-            return x + y, torch.abs(y)
+            return x + y, self.mlp.get_absolute_output(z)
         return x + y
 
 
