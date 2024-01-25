@@ -135,19 +135,28 @@ def plot_neuron_importance(neuron_importance):
         # Stack all absolute outputs for this layer
         layer_outputs = torch.stack(abs_outputs)
 
-        print(f"Layer {layer_idx} - Shape: {layer_outputs.shape}")
-        print("Calculating mean and std...")
+        # Verify the shape of layer_outputs
+        print(f"Layer {layer_idx} output shape: {layer_outputs.shape}")  # For debugging
 
-        # Calculate mean and std along the batch dimension
-        mean_scores = layer_outputs.mean(dim=0).mean(
-            dim=0
-        )  # Average across batch and sequence
-        std_scores = layer_outputs.std(dim=0).mean(
-            dim=0
-        )  # Std. dev across batch and sequence
+        # Calculate mean and std along the batch and sequence dimension
+        mean_scores = layer_outputs.mean(
+            dim=[0, 1]
+        )  # Averaging across batch and sequence
+        std_scores = layer_outputs.std(dim=[0, 1])  # Std. dev across batch and sequence
+
+        # Check the size of mean_scores
+        print(
+            f"Layer {layer_idx} mean scores size: {mean_scores.shape}"
+        )  # For debugging
 
         # Sort neurons based on mean score and select top 50
         top_neurons = torch.argsort(mean_scores, descending=True)[:50]
+        if top_neurons.max() >= mean_scores.size(0):
+            print(
+                f"Error: Index out of bounds in Layer {layer_idx}. Max index: {top_neurons.max()}, Mean scores size: {mean_scores.size(0)}"
+            )
+            continue
+
         top_mean_scores = mean_scores[top_neurons]
         top_std_scores = std_scores[top_neurons]
 
