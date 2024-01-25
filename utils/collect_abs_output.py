@@ -171,7 +171,7 @@ def plot_scores(neuron_importance):
 
 def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE)
+    test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, subset_percent=0.01)
     # test_loader = load_dummy_data(IMAGE_SIZE, num_classes=1000)
     model = VisionTransformer(
         image_size=IMAGE_SIZE,
