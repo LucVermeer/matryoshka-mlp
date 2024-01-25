@@ -137,7 +137,7 @@ def process_layer_outputs(layer_outputs):
     std_scores = concatenated.std(dim=[0, 1])
 
     # Sort scores and select top 50
-    top_scores, top_indices = torch.topk(mean_scores, 50, sorted=True)
+    top_scores, top_indices = torch.topk(mean_scores, 100, sorted=True)
     top_stds = std_scores[top_indices]
 
     return top_scores, top_stds
