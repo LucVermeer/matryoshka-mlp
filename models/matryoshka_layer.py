@@ -37,4 +37,4 @@ class MatryoshkaLayer(nn.Module):
         return x
 
     def get_absolute_output(self, x):
-        return torch.abs(F.linear(x, self.linear1.weight, self.linear1.bias))
+        return torch.abs(self.gelu(F.linear(x, self.linear1.weight, self.linear1.bias)))
