@@ -128,7 +128,7 @@ def collect_neuron_importance(model, test_loader, device):
     return abs_outputs_collection
 
 
-def process_layer_outputs(layer_outputs):
+def process_layer_outputs(layer_outputs, n_neurons=100):
     # Concatenate all batches
     concatenated = torch.cat(layer_outputs, dim=0)
 
@@ -137,13 +137,13 @@ def process_layer_outputs(layer_outputs):
     std_scores = concatenated.std(dim=[0, 1])
 
     # Sort scores and select top 50
-    top_scores, top_indices = torch.topk(mean_scores, 100, sorted=True)
+    top_scores, top_indices = torch.topk(mean_scores, n_neurons, sorted=True)
     top_stds = std_scores[top_indices]
 
     return top_scores, top_stds
 
 
-def plot_scores(neuron_importance):
+def plot_scores(neuron_importance, n_neurons=100):
     plt.figure(figsize=(15, 10))
     max_score = max(
         [
@@ -153,11 +153,11 @@ def plot_scores(neuron_importance):
     )
 
     for i, (layer_idx, layer_outputs) in enumerate(neuron_importance.items()):
-        top_scores, top_stds = process_layer_outputs(layer_outputs)
+        top_scores, top_stds = process_layer_outputs(layer_outputs, n_neurons=100)
 
         # Plotting
         plt.subplot(3, 4, i + 1)
-        plt.errorbar(range(1, 51), top_scores, yerr=top_stds, fmt="o")
+        plt.errorbar(range(1, n_neurons + 1), top_scores, yerr=top_stds, fmt="o")
         plt.title(f"Layer {layer_idx}")
         plt.ylim(0, max_score)
         plt.xlabel("Neuron Rank")
@@ -189,7 +189,7 @@ def main():
     model.eval()
 
     neuron_importance = collect_neuron_importance(model, test_loader, device)
-    plot_scores(neuron_importance)
+    plot_scores(neuron_importance, n_neurons=100)
 
 
 if __name__ == "__main__":
