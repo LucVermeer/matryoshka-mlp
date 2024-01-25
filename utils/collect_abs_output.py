@@ -10,6 +10,8 @@ from PIL import Image
 import os
 from pathlib import Path
 import time
+from collections import defaultdict
+import matplotlib.pyplot as plt
 
 # Init logging
 import logging
@@ -106,6 +108,57 @@ def evaluate_model(model, test_loader, device):
     return top1_accuracy, top5_accuracy
 
 
+def collect_neuron_importance(model, test_loader, device):
+    model.eval()
+    abs_outputs_collection = defaultdict(list)
+
+    with torch.no_grad():
+        for images, labels in test_loader:
+            # log label
+            # print(f"Label: {labels}")
+            images, labels = images.to(device), labels.to(device)
+            _, abs_outputs = model(images)
+
+            # Collect absolute outputs from each layer
+            for layer_idx, abs_output in enumerate(abs_outputs):
+                abs_outputs_collection[layer_idx].append(abs_output.cpu())
+
+    return abs_outputs_collection
+
+
+def plot_neuron_importance(neuron_importance):
+    num_layers = len(neuron_importance)
+    plt.figure(figsize=(15, num_layers * 5))
+
+    for i, (layer_idx, abs_outputs) in enumerate(neuron_importance.items()):
+        # Stack all absolute outputs for this layer
+        layer_outputs = torch.stack(abs_outputs)
+
+        # Calculate mean and std along the batch dimension
+        mean_scores = layer_outputs.mean(dim=0).mean(
+            dim=0
+        )  # Average across batch and sequence
+        std_scores = layer_outputs.std(dim=0).mean(
+            dim=0
+        )  # Std. dev across batch and sequence
+
+        # Sort neurons based on mean score and select top 50
+        top_neurons = torch.argsort(mean_scores, descending=True)[:50]
+        top_mean_scores = mean_scores[top_neurons]
+        top_std_scores = std_scores[top_neurons]
+
+        # Plotting
+        plt.subplot(num_layers, 1, i + 1)
+        plt.errorbar(range(50), top_mean_scores, yerr=top_std_scores, fmt="o")
+        plt.title(f"Layer {layer_idx} - Top 50 Neurons")
+        plt.xlabel("Neuron Rank")
+        plt.ylabel("Mean Score (with Std Dev)")
+        plt.grid(True)
+
+    plt.tight_layout()
+    plt.savefig("assets/neuron_importance.png")
+
+
 def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE)
@@ -120,38 +173,13 @@ def main():
         dropout=0.0,
         collect_abs_outputs=True,
     ).to(device)
-    accuracy = evaluate_model(model, test_loader, device)
-    print(f"Pretrained: Accuracy = {accuracy}%")
-    # print state dict
 
-    # m_lists = [
-    #     [3072] * NUM_LAYERS,
-    #     [1536] * NUM_LAYERS,
-    #     [768] * NUM_LAYERS,
-    #     [384] * NUM_LAYERS,
-    # ]
+    weights = ViT_B_16_Weights.IMAGENET1K_V1
+    model.load_state_dict(vit_b_16(weights=weights).state_dict())
+    model.eval()
 
-    # for m_list in m_lists:
-    # model = VisionTransformer(
-    #     image_size=IMAGE_SIZE,
-    #     patch_size=16,
-    #     hidden_dim=768,
-    #     num_heads=12,
-    #     num_layers=NUM_LAYERS,
-    #     mlp_dim=3072,
-    #     num_classes=1000,
-    #     dropout=0.0,
-    #     m_list=m_list,
-    #     ).to(device)
-
-    # model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
-
-    # start = time.time()
-    # accuracy = evaluate_model(model, test_loader, device)
-    # end = time.time()
-
-    # print(f"m_list={m_list[0]}: Accuracy = {accuracy}%")
-    # print(f"m_list={m_list[0]}: Time = {end - start}")
+    neuron_importance = collect_neuron_importance(model, test_loader, device)
+    plot_neuron_importance(neuron_importance)
 
 
 if __name__ == "__main__":
