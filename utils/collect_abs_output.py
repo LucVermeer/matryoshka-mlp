@@ -129,23 +129,6 @@ def collect_neuron_importance(model, test_loader, device):
     return abs_outputs_collection
 
 
-def calculate_mean_std_across_layers(neuron_importance):
-    # Concatenate the outputs for all neurons across all layers
-    all_neurons = torch.cat(
-        [
-            torch.cat(layer_outputs, dim=0).mean(dim=[0, 1])
-            for layer_outputs in neuron_importance.values()
-        ],
-        dim=0,
-    )
-
-    # Calculate mean and std
-    mean_all_neurons = all_neurons.mean().item()
-    std_all_neurons = all_neurons.std().item()
-
-    return mean_all_neurons, std_all_neurons
-
-
 def process_layer_outputs(layer_outputs, n_neurons=100):
     # Concatenate all batches
     concatenated = torch.cat(layer_outputs, dim=0)
@@ -189,41 +172,6 @@ def plot_scores(neuron_importance, n_neurons=100):
     plt.savefig("assets/neuron_importance.png")
 
 
-def aggregate_neuron_scores(neuron_importance):
-    # Placeholder for all scores across layers
-    all_scores = []
-
-    for layer_outputs in neuron_importance.values():
-        # Assuming layer_outputs is a list of tensors
-        concatenated = torch.cat(
-            layer_outputs, dim=0
-        )  # Concatenate tensors along the batch dimension
-
-        # Compute mean and std across B and T dimensions for each layer
-        mean_scores = concatenated.mean(dim=[0, 1]).numpy()
-        all_scores.extend(mean_scores)
-
-    all_scores = np.array(all_scores)
-
-    # Calculate the mean and std across all scores
-    global_mean = np.mean(all_scores)
-    global_std = np.std(all_scores)
-
-    return global_mean, global_std, all_scores
-
-
-def plot_aggregated_scores(all_scores):
-    # Plot the distribution of all neuron scores
-    plt.figure(figsize=(10, 6))
-    plt.hist(all_scores, bins=50, alpha=0.75)
-    plt.title("Distribution of Neuron Scores Across All Layers")
-    plt.xlabel("Neuron Score")
-    plt.ylabel("Frequency")
-    plt.grid(True)
-    plt.savefig("assets/neuron_scores_distribution.png")
-    plt.show()
-
-
 def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, subset_percent=0.01)
@@ -244,13 +192,7 @@ def main():
     model.eval()
 
     neuron_importance = collect_neuron_importance(model, test_loader, device)
-    plot_scores(neuron_importance, n_neurons=100)
-
-    global_mean, global_std, all_scores = aggregate_neuron_scores(neuron_importance)
-    print(f"Global Mean: {global_mean}, Global Std: {global_std}")
-
-    # Plot the aggregated scores
-    plot_aggregated_scores(all_scores)
+    plot_scores(neuron_importance, n_neurons=3072)
 
 
 if __name__ == "__main__":
