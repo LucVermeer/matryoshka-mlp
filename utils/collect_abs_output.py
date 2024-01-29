@@ -244,7 +244,7 @@ def main():
     model.eval()
 
     neuron_importance = collect_neuron_importance(model, test_loader, device)
-    plot_scores(neuron_importance, n_neurons=200)
+    plot_scores(neuron_importance, n_neurons=100)
 
     global_mean, global_std, all_scores = aggregate_neuron_scores(neuron_importance)
     print(f"Global Mean: {global_mean}, Global Std: {global_std}")
