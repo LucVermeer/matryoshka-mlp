@@ -50,11 +50,6 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE)
 
-    # pretrained_model = vit_b_16(weights=ViT_B_16_Weights.IMAGENET1K_V1).to(device)
-    # accuracy = evaluate_model(pretrained_model, test_loader, device)
-    # print(f"Pretrained: Accuracy = {accuracy}%")
-    # print state dict
-
     m_lists = [
         [3072] * NUM_LAYERS,
         [1536] * NUM_LAYERS,

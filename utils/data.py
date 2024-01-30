@@ -3,6 +3,10 @@ import random
 from torch.utils.data import DataLoader, Dataset
 from torchvision import datasets, transforms
 from PIL import Image
+import os
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
 
 
 DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/val"
