@@ -67,7 +67,7 @@ class EncoderBlock(nn.Module):
         self.ln_2 = norm_layer(hidden_dim)
         self.mlp = MatryoshkaLayer(hidden_dim, mlp_dim, dropout, m=m)
 
-    def forward(self, input: torch.Tensor):
+    def forward(self, input: torch.Tensor, collect_abs_outputs: bool = False):
         torch._assert(
             input.dim() == 3,
             f"Expected (batch_size, seq_length, hidden_dim) got {input.shape}",
@@ -77,8 +77,10 @@ class EncoderBlock(nn.Module):
         x = self.dropout(x)
         x = x + input
 
-        y = self.ln_2(x)
-        y = self.mlp(y)
+        z = self.ln_2(x)
+        y = self.mlp(z)
+        if collect_abs_outputs:
+            return x + y, self.mlp.get_absolute_output(z)
         return x + y
 
 
@@ -96,6 +98,7 @@ class Encoder(nn.Module):
         attention_dropout: float,
         norm_layer: Callable[..., torch.nn.Module] = partial(nn.LayerNorm, eps=1e-6),
         m_list: Optional[List[int]] = None,
+        collect_abs_outputs: bool = False,
     ):
         super().__init__()
         # Note that batch_size is on the first dim because
@@ -119,13 +122,25 @@ class Encoder(nn.Module):
         self.layers = nn.Sequential(layers)
         self.ln = norm_layer(hidden_dim)
 
-    def forward(self, input: torch.Tensor):
+    def forward(self, input: torch.Tensor, collect_abs_outputs: bool = False):
         torch._assert(
             input.dim() == 3,
             f"Expected (batch_size, seq_length, hidden_dim) got {input.shape}",
         )
         input = input + self.pos_embedding
-        return self.ln(self.layers(self.dropout(input)))
+        abs_outputs = []
+        for layer in self.layers:
+            if collect_abs_outputs:
+                input, abs_output = layer(input, collect_abs_outputs=True)
+                abs_outputs.append(abs_output)
+            else:
+                input = layer(input)
+        output = self.ln(input)
+
+        if collect_abs_outputs:
+            return output, abs_outputs
+        else:
+            return output
 
 
 class VisionTransformer(nn.Module):
@@ -146,6 +161,7 @@ class VisionTransformer(nn.Module):
         norm_layer: Callable[..., torch.nn.Module] = partial(nn.LayerNorm, eps=1e-6),
         conv_stem_configs: Optional[List[ConvStemConfig]] = None,
         m_list: Optional[List] = None,
+        collect_abs_outputs: bool = False,
     ):
         super().__init__()
         _log_api_usage_once(self)
@@ -161,6 +177,7 @@ class VisionTransformer(nn.Module):
         self.num_classes = num_classes
         self.representation_size = representation_size
         self.norm_layer = norm_layer
+        self.collect_abs_outputs = collect_abs_outputs
 
         if conv_stem_configs is not None:
             # As per https://arxiv.org/abs/2106.14881
@@ -294,13 +311,18 @@ class VisionTransformer(nn.Module):
         batch_class_token = self.class_token.expand(n, -1, -1)
         x = torch.cat([batch_class_token, x], dim=1)
 
-        x = self.encoder(x)
+        if self.collect_abs_outputs:
+            x, abs_output = self.encoder(x, collect_abs_outputs=True)
+        else:
+            x = self.encoder(x)
 
         # Classifier "token" as used by standard language architectures
         x = x[:, 0]
 
         x = self.heads(x)
 
+        if self.collect_abs_outputs:
+            return x, abs_output
         return x
 
 
