@@ -12,8 +12,9 @@ from pathlib import Path
 import time
 from collections import defaultdict
 import matplotlib.pyplot as plt
-from utils.dummy_data import load_dummy_data
+from utils.data import load_dummy_data, load_data
 import numpy as np
+from utils.eval import load_data
 
 # Init logging
 import logging
@@ -29,66 +30,6 @@ NUM_LAYERS = 12
 IMAGE_SIZE = 224
 CLASSES_FILE = "/scratch-nvme/ml-datasets/imagenet/LOC_synset_mapping.txt"
 BATCH_SIZE = 64
-
-
-def parse_xml_label(xml_file):
-    tree = ET.parse(xml_file)
-    root = tree.getroot()
-    object = root.find("object")
-    label = object.find("name").text
-    return label
-
-
-def load_class_index_mapping(classes_file):
-    with open(classes_file, "r") as file:
-        lines = file.readlines()
-    return {line.split()[0]: idx for idx, line in enumerate(lines)}
-
-
-class CustomImageNetDataset(torch.utils.data.Dataset):
-    def __init__(self, data_path, label_path, classes_file, transform=None):
-        self.data_path = data_path
-        self.label_path = label_path
-        self.transform = transform
-        self.data = os.listdir(data_path)
-        self.label_mapping = load_class_index_mapping(classes_file)
-
-    def __len__(self):
-        return len(self.data)
-
-    def __getitem__(self, idx):
-        img_name = self.data[idx]
-        img_path = os.path.join(self.data_path, img_name)
-        img = Image.open(img_path).convert("RGB")
-
-        xml_path = os.path.join(self.label_path, img_name.replace(".JPEG", ".xml"))
-        label_wordnet_id = parse_xml_label(xml_path)
-        label = self.label_mapping[label_wordnet_id]
-
-        if self.transform:
-            img = self.transform(img)
-
-        return img, label
-
-
-def load_data(image_size, classes_file, subset_percent=0.001):
-    transform = transforms.Compose(
-        [
-            transforms.Resize((image_size, image_size)),
-            transforms.ToTensor(),
-        ]
-    )
-
-    full_dataset = CustomImageNetDataset(DATA_PATH, LABEL_PATH, classes_file, transform)
-
-    subset_size = int(len(full_dataset) * subset_percent)
-    subset_indices = random.sample(range(len(full_dataset)), subset_size)
-
-    subset_dataset = torch.utils.data.Subset(full_dataset, subset_indices)
-    test_loader = torch.utils.data.DataLoader(
-        subset_dataset, batch_size=BATCH_SIZE, shuffle=False
-    )
-    return test_loader
 
 
 def evaluate_model(model, test_loader, device):
