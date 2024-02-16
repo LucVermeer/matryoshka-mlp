@@ -51,10 +51,10 @@ def main():
     test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE)
 
     m_lists = [
-        [3072] * NUM_LAYERS,
-        [1536] * NUM_LAYERS,
-        [768] * NUM_LAYERS,
-        [384] * NUM_LAYERS,
+        [3000] * NUM_LAYERS,
+        # [1536] * NUM_LAYERS,
+        # [768] * NUM_LAYERS,
+        # [384] * NUM_LAYERS,
     ]
 
     for m_list in m_lists:
