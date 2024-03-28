@@ -71,5 +71,8 @@ if __name__ == "__main__":
         top_scores, top_stds = process_layer_outputs(layer_outputs, n_neurons=3072)
         permutation_dict[layer_idx] = top_scores.argsort().tolist()
 
+    # Save the permutation dictionary
+    torch.save(permutation_dict, "weights/permutation_dict.pth")
+
     model = reorder_weights(model, permutation_dict)
     torch.save(model.state_dict(), "weights/vit_b_16_mat_reordered.pth")
