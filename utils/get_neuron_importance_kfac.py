@@ -4,6 +4,15 @@ import numpy as np
 import os
 from models.vit_b_16 import VisionTransformer
 from tqdm import tqdm
+from utils.data import load_dummy_data, load_data
+
+# Constants
+DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/val"
+LABEL_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Annotations/CLS-LOC/val"
+NUM_LAYERS = 12
+IMAGE_SIZE = 224
+CLASSES_FILE = "/scratch-nvme/ml-datasets/imagenet/LOC_synset_mapping.txt"
+BATCH_SIZE = 256
 
 
 # Initialize the model with predefined configurations
@@ -119,8 +128,8 @@ def calculate_obd_losses(model, layers, activation, gradients):
             model, f"encoder.layers.encoder_layer_{layer}.mlp.linear2.weight"
         )
 
-        row_loss_file = f"losses/row_loss_layer_{layer}.pt"
-        column_loss_file = f"losses/column_loss_layer_{layer}.pt"
+        row_loss_file = f"losses/kfac/row_loss_layer_{layer}.pt"
+        column_loss_file = f"losses/kfac/column_loss_layer_{layer}.pt"
         row_loss = load_or_initialize_loss_array(row_loss_file, len(theta_linear1))
         column_loss = load_or_initialize_loss_array(
             column_loss_file, len(theta_linear2[0])
@@ -147,13 +156,79 @@ def calculate_obd_losses(model, layers, activation, gradients):
         save_loss_array(column_loss_file, column_loss)
 
 
+def append_loss_array(file_name, new_losses):
+    if os.path.exists(file_name):
+        existing_losses = torch.load(file_name)
+        updated_losses = torch.cat((existing_losses, new_losses), dim=0)
+    else:
+        updated_losses = new_losses
+    torch.save(updated_losses, file_name)
+
+
+def calculate_kfac_importance(model, test_loader, device):
+    model.to(device)
+    model.eval()  # Ensure the model is in evaluation mode.
+
+    for batch_idx, (inputs, targets) in enumerate(test_loader):
+        inputs, targets = inputs.to(device), targets.to(device)
+        outputs = model(inputs)  # This triggers the forward hooks.
+        loss = outputs.mean()  # Placeholder for backprop trigger.
+        loss.backward()  # This triggers the backward hooks.
+
+        # For each layer, calculate OBD loss and append to files.
+        for layer in layers:
+            # Get activations and gradients from hooks.
+            activation_layer1 = activation[
+                f"encoder.layers.encoder_layer_{layer}.mlp.linear1"
+            ]
+            gradients_layer1 = gradients[
+                f"encoder.layers.encoder_layer_{layer}.mlp.linear1"
+            ]
+            activation_layer2 = activation[
+                f"encoder.layers.encoder_layer_{layer}.mlp.linear2"
+            ]
+            gradients_layer2 = gradients[
+                f"encoder.layers.encoder_layer_{layer}.mlp.linear2"
+            ]
+
+            # Compute covariance matrices.
+            G1, A1 = create_cov_matrices(activation_layer1, gradients_layer1)
+            G2, A2 = create_cov_matrices(activation_layer2, gradients_layer2)
+
+            # Compute OBD losses.
+            theta_linear1 = get_deep_attr(
+                model, f"encoder.layers.encoder_layer_{layer}.mlp.linear1.weight"
+            )
+            theta_linear2 = get_deep_attr(
+                model, f"encoder.layers.encoder_layer_{layer}.mlp.linear2.weight"
+            )
+
+            row_losses = [
+                compute_obd_loss(G1, A1, theta_linear1, i, "row")
+                for i in range(len(theta_linear1))
+            ]
+            column_losses = [
+                compute_obd_loss(G2, A2, theta_linear2, i, "column")
+                for i in range(len(theta_linear2[0]))
+            ]
+
+            # Append new losses to files.
+            row_loss_file = f"losses/kfac/row_loss_layer_{layer}.pt"
+            column_loss_file = f"losses/kfac/column_loss_layer_{layer}.pt"
+
+            append_loss_array(row_loss_file, torch.tensor(row_losses))
+            append_loss_array(column_loss_file, torch.tensor(column_losses))
+
+    # The actual importance scores calculation or aggregation can happen after this function,
+    # based on the updated and accumulated losses in each file.
+
+
 if __name__ == "__main__":
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = init_vit_model()
-    layers = list(range(12))  # Example: compute for layers 10 and 11
+    model.eval()
+    layers = list(range(12))
     activation, gradients = register_hooks(model, layers)
-
-    input_tensor = torch.randn(64, 3, 224, 224)
-    output = model(input_tensor)
-    output.mean().backward()
-
-    calculate_obd_losses(model, layers, activation, gradients)
+    test_loader = load_dummy_data(IMAGE_SIZE, num_classes=1000)
+    # test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, subset_percent=0.01)
+    kfac_importance = calculate_kfac_importance(model, test_loader, device)
