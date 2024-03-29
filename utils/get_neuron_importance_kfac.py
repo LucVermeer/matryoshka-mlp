@@ -12,7 +12,7 @@ LABEL_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Annotations/CLS-LOC/val"
 NUM_LAYERS = 12
 IMAGE_SIZE = 224
 CLASSES_FILE = "/scratch-nvme/ml-datasets/imagenet/LOC_synset_mapping.txt"
-BATCH_SIZE = 256
+BATCH_SIZE = 128
 
 
 # Initialize the model with predefined configurations
@@ -230,5 +230,5 @@ if __name__ == "__main__":
     layers = list(range(12))
     activation, gradients = register_hooks(model, layers)
     # test_loader = load_dummy_data(IMAGE_SIZE, num_classes=1000)
-    test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, subset_percent=0.01)
+    test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, subset_percent=0.01, batch_size=BATCH_SIZE)
     kfac_importance = calculate_kfac_importance(model, test_loader, device)

@@ -88,7 +88,7 @@ class CustomImageNetDataset(torch.utils.data.Dataset):
         return img, label
 
 
-def load_data(image_size, classes_file, subset_percent=0.1):
+def load_data(image_size, classes_file, subset_percent=0.1, batch_size=64):
     transform = transforms.Compose(
         [
             transforms.Resize((image_size, image_size)),
@@ -103,6 +103,6 @@ def load_data(image_size, classes_file, subset_percent=0.1):
 
     subset_dataset = torch.utils.data.Subset(full_dataset, subset_indices)
     test_loader = torch.utils.data.DataLoader(
-        subset_dataset, batch_size=64, shuffle=False
+        subset_dataset, batch_size=batch_size, shuffle=False
     )
     return test_loader
