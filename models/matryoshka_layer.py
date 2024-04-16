@@ -18,21 +18,37 @@ class FeedForward(nn.Module):
         return self.net(x)
 
 
+class SlicedLinear(nn.Linear):
+    def __init__(self, in_features, out_features, bias=True, slice_dim=None):
+        super(SlicedLinear, self).__init__(in_features, out_features, bias=bias)
+        self.slice_dim = slice_dim
+
+    def forward(self, input):
+        if self.slice_dim is not None:
+            weight = self.weight[: self.slice_dim]
+            bias = self.bias[: self.slice_dim] if self.bias is not None else None
+        else:
+            weight = self.weight
+            bias = self.bias
+        return F.linear(input, weight, bias)
+
+
 # Matryoshka Layer with slicing
 class MatryoshkaLayer(nn.Module):
     def __init__(self, dim, hidden_dim, dropout=0.0, m=None):
         super().__init__()
         self.m = m if m is not None else hidden_dim
-        self.linear1 = nn.Linear(dim, hidden_dim, bias=True)
-        self.linear2 = nn.Linear(hidden_dim, dim, bias=True)
+        self.linear1 = SlicedLinear(dim, hidden_dim, bias=True, slice_dim=m)
+        self.linear2 = SlicedLinear(hidden_dim, dim, bias=True, slice_dim=m)
         self.gelu = nn.GELU()
         self.dropout = nn.Dropout(dropout)
 
     def forward(self, x):
-        x = F.linear(x, self.linear1.weight[: self.m, :], self.linear1.bias[: self.m])
+        # The forward pass now invokes the overridden forward method of SlicedLinear
+        x = self.linear1(x)
         x = self.gelu(x)
         x = self.dropout(x)
-        x = F.linear(x, self.linear2.weight[:, : self.m], self.linear2.bias)
+        x = self.linear2(x)
         x = self.dropout(x)
         return x
 
