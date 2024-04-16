@@ -51,10 +51,10 @@ def main():
     test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE)
 
     m_lists = [
+        [3072] * (NUM_LAYERS - 1) + [3000],
         [3072] * NUM_LAYERS,
-        [1536] * NUM_LAYERS,
-        [768] * NUM_LAYERS,
-        [384] * NUM_LAYERS,
+        # [768] * NUM_LAYERS,
+        # [384] * NUM_LAYERS,
     ]
 
     for m_list in m_lists:
@@ -76,8 +76,8 @@ def main():
         accuracy = evaluate_model(model, test_loader, device)
         end = time.time()
 
-        print(f"m_list={m_list[0]}: Accuracy = {accuracy}%")
-        print(f"m_list={m_list[0]}: Time = {end - start}")
+        print(f"last layer hdim ={m_list[-1]}: Accuracy = {accuracy}%")
+        print(f"last layer hdim ={m_list[-1]}: Time = {end - start}")
 
 
 if __name__ == "__main__":

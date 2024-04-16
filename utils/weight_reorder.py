@@ -1,75 +1,66 @@
 import torch
-import torch.nn as nn
-from utils.collect_abs_output import collect_neuron_importance, process_layer_outputs
-from utils.data import load_dummy_data, load_data
+import os
 from models.vit_b_16 import VisionTransformer
 
+def permute_weights_based_on_loss(losses_folder, model):
+    for layer in range(12):  # Assuming 12 layers as per the VisionTransformer model initialization
+        # Load the loss files for the current layer
+        row_loss_file = f"losses{losses_folder}/row_loss_layer_{layer}.pt"
+        column_loss_file = f"losses{losses_folder}/column_loss_layer_{layer}.pt"
+        
+        # Load the losses
+        row_losses = torch.load(row_loss_file)
+        column_losses = torch.load(column_loss_file)
+        
+        # Calculate the mean losses and get indices for sorting
+        _, row_indices = torch.sort(row_losses)
+        _, column_indices = torch.sort(column_losses)
+        
+        # Permute the weights and biases of linear1 based on row losses
+        weight_linear1_path = f"encoder.layers.encoder_layer_{layer}.mlp.linear1.weight"
+        bias_linear1_path = f"encoder.layers.encoder_layer_{layer}.mlp.linear1.bias"
+        weight_linear1 = get_deep_attr(model, weight_linear1_path)
+        bias_linear1 = get_deep_attr(model, bias_linear1_path)
+        
+        # Permute rows of linear1's weight and the bias accordingly
+        permuted_weights_linear1 = weight_linear1[row_indices]
+        permuted_bias_linear1 = bias_linear1[row_indices]
+        
+        # Update model's linear1 layer
+        setattr_deep(model, weight_linear1_path, permuted_weights_linear1)
+        setattr_deep(model, bias_linear1_path, permuted_bias_linear1)
+        
+        # Permute the columns of linear2's weight based on column losses
+        weight_linear2_path = f"encoder.layers.encoder_layer_{layer}.mlp.linear2.weight"
+        weight_linear2 = get_deep_attr(model, weight_linear2_path)
+        
+        # Permute columns of linear2's weight
+        permuted_weights_linear2 = weight_linear2[:, column_indices]
+        
+        # Update model's linear2 layer
+        setattr_deep(model, weight_linear2_path, permuted_weights_linear2)
 
-DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/val"
-LABEL_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Annotations/CLS-LOC/val"
-NUM_LAYERS = 12
-IMAGE_SIZE = 224
-CLASSES_FILE = "/scratch-nvme/ml-datasets/imagenet/LOC_synset_mapping.txt"
-BATCH_SIZE = 64
+def get_deep_attr(obj, attr_path):
+    for attr in attr_path.split("."):
+        obj = getattr(obj, attr)
+    return obj
 
-
-def reorder_weights(model, permutation_dict):
-    """
-    Reorder the weights of a model according to the neuron importance.
-    :param model: The model to reorder.
-    :param neuron_importance: A dictionary of neuron importance values.
-    :return: The reordered model.
-    """
-
-    # encoder.layers.encoder_layer_11.mlp.linear1.weight
-    # encoder.layers.encoder_layer_11.mlp.linear1.bias
-    # encoder.layers.encoder_layer_11.mlp.linear2.weight
-    # encoder.layers.encoder_layer_11.mlp.linear2.bias
-    with torch.no_grad():
-        for layer_idx, permutation in permutation_dict.items():
-            # Assuming 'encoder.layers' is a module list or similar iterable of encoder layers
-            encoder_layer = model.encoder.layers[layer_idx]
-
-            # Permute the weights and biases for linear1
-            linear1_weight = encoder_layer.mlp.linear1.weight.data
-            linear1_bias = encoder_layer.mlp.linear1.bias.data
-
-            encoder_layer.mlp.linear1.weight.data = linear1_weight[permutation, :]
-            encoder_layer.mlp.linear1.bias.data = linear1_bias[permutation]
-
-            # For linear2, we permute the rows of the weight matrix, as it's the output of linear1
-            linear2_weight = encoder_layer.mlp.linear2.weight.data
-            encoder_layer.mlp.linear2.weight.data = linear2_weight[:, permutation]
-
-            # No need to permute linear2's bias as it's independent of the input neurons' order
-
-    return model
-
+def setattr_deep(obj, attr_path, value):
+    attrs = attr_path.split(".")
+    for attr in attrs[:-1]:
+        obj = getattr(obj, attr)
+    setattr(obj, attrs[-1], value)
 
 if __name__ == "__main__":
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    # test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, subset_percent=0.01)
-    test_loader = load_dummy_data(IMAGE_SIZE, num_classes=1000)
+    # Initialize your model here
     model = VisionTransformer(
-        image_size=IMAGE_SIZE,
-        patch_size=16,
-        hidden_dim=768,
-        num_heads=12,
-        num_layers=NUM_LAYERS,
-        mlp_dim=3072,
-        num_classes=1000,
-        dropout=0.0,
-        collect_abs_outputs=True,
-    ).to(device)
+        image_size=224, patch_size=16, hidden_dim=768,
+        num_heads=12, num_layers=12, mlp_dim=3072,
+        num_classes=1000, dropout=0.0
+    )
 
     model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
-    model.eval()
 
-    neuron_importance = collect_neuron_importance(model, test_loader, device)
-    permutation_dict = {}
-    for layer_idx, layer_outputs in neuron_importance.items():
-        top_scores, top_stds = process_layer_outputs(layer_outputs, n_neurons=3072)
-        permutation_dict[layer_idx] = top_scores.argsort().tolist()
-
-    model = reorder_weights(model, permutation_dict)
-    torch.save(model.state_dict(), "weights/vit_b_16_mat_reordered.pth")
+    
+    losses_folder = "/kfac"
+    permute_weights_based_on_loss(losses_folder, model)

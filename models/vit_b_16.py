@@ -16,7 +16,6 @@ from torchvision.models._meta import _IMAGENET_CATEGORIES
 
 from models.matryoshka_layer import MatryoshkaLayer
 
-
 __all__ = [
     "VisionTransformer",
     "ViT_B_16_Weights",
@@ -68,6 +67,7 @@ class EncoderBlock(nn.Module):
         self.mlp = MatryoshkaLayer(hidden_dim, mlp_dim, dropout, m=m)
 
     def forward(self, input: torch.Tensor, collect_abs_outputs: bool = False):
+        # print("EncoderBlock forward called")
         torch._assert(
             input.dim() == 3,
             f"Expected (batch_size, seq_length, hidden_dim) got {input.shape}",
@@ -79,8 +79,6 @@ class EncoderBlock(nn.Module):
 
         z = self.ln_2(x)
         y = self.mlp(z)
-        if collect_abs_outputs:
-            return x + y, self.mlp.get_absolute_output(z)
         return x + y
 
 
@@ -110,6 +108,7 @@ class Encoder(nn.Module):
         self.dropout = nn.Dropout(dropout)
         layers: OrderedDict[str, nn.Module] = OrderedDict()
         for i in range(num_layers):
+            # print(f"Encoder layer {i} init called")
             layers[f"encoder_layer_{i}"] = EncoderBlock(
                 num_heads,
                 hidden_dim,
@@ -128,19 +127,12 @@ class Encoder(nn.Module):
             f"Expected (batch_size, seq_length, hidden_dim) got {input.shape}",
         )
         input = input + self.pos_embedding
-        abs_outputs = []
+
         for layer in self.layers:
-            if collect_abs_outputs:
-                input, abs_output = layer(input, collect_abs_outputs=True)
-                abs_outputs.append(abs_output)
-            else:
-                input = layer(input)
+            input = layer(input)
         output = self.ln(input)
 
-        if collect_abs_outputs:
-            return output, abs_outputs
-        else:
-            return output
+        return output
 
 
 class VisionTransformer(nn.Module):
@@ -178,7 +170,7 @@ class VisionTransformer(nn.Module):
         self.representation_size = representation_size
         self.norm_layer = norm_layer
         self.collect_abs_outputs = collect_abs_outputs
-
+        assert m_list == None
         if conv_stem_configs is not None:
             # As per https://arxiv.org/abs/2106.14881
             seq_proj = nn.Sequential()
@@ -311,219 +303,214 @@ class VisionTransformer(nn.Module):
         batch_class_token = self.class_token.expand(n, -1, -1)
         x = torch.cat([batch_class_token, x], dim=1)
 
-        if self.collect_abs_outputs:
-            x, abs_output = self.encoder(x, collect_abs_outputs=True)
-        else:
-            x = self.encoder(x)
+        x = self.encoder(x)
 
         # Classifier "token" as used by standard language architectures
         x = x[:, 0]
 
         x = self.heads(x)
 
-        if self.collect_abs_outputs:
-            return x, abs_output
         return x
 
 
-def _vision_transformer(
-    patch_size: int,
-    num_layers: int,
-    num_heads: int,
-    hidden_dim: int,
-    mlp_dim: int,
-    weights: Optional[WeightsEnum],
-    progress: bool,
-    **kwargs: Any,
-) -> VisionTransformer:
-    # if weights is not None:
-    #     _ovewrite_named_param(kwargs, "num_classes", len(weights.meta["categories"]))
-    #     assert weights.meta["min_size"][0] == weights.meta["min_size"][1]
-    #     _ovewrite_named_param(kwargs, "image_size", weights.meta["min_size"][0])
-    image_size = kwargs.pop("image_size", 224)
+# def _vision_transformer(
+#     patch_size: int,
+#     num_layers: int,
+#     num_heads: int,
+#     hidden_dim: int,
+#     mlp_dim: int,
+#     weights: Optional[WeightsEnum],
+#     progress: bool,
+#     **kwargs: Any,
+# ) -> VisionTransformer:
+#     # if weights is not None:
+#     #     _ovewrite_named_param(kwargs, "num_classes", len(weights.meta["categories"]))
+#     #     assert weights.meta["min_size"][0] == weights.meta["min_size"][1]
+#     #     _ovewrite_named_param(kwargs, "image_size", weights.meta["min_size"][0])
+#     image_size = kwargs.pop("image_size", 224)
 
-    model = VisionTransformer(
-        image_size=image_size,
-        patch_size=patch_size,
-        num_layers=num_layers,
-        num_heads=num_heads,
-        hidden_dim=hidden_dim,
-        mlp_dim=mlp_dim,
-        **kwargs,
-    )
+#     model = VisionTransformer(
+#         image_size=image_size,
+#         patch_size=patch_size,
+#         num_layers=num_layers,
+#         num_heads=num_heads,
+#         hidden_dim=hidden_dim,
+#         mlp_dim=mlp_dim,
+#         **kwargs,
+#     )
 
-    if weights:
-        model.load_state_dict(weights.get_state_dict(progress=progress))
+#     if weights:
+#         model.load_state_dict(weights.get_state_dict(progress=progress))
 
-    return model
-
-
-_COMMON_META: Dict[str, Any] = {
-    "categories": _IMAGENET_CATEGORIES,
-}
-
-_COMMON_SWAG_META = {
-    **_COMMON_META,
-    "recipe": "https://github.com/facebookresearch/SWAG",
-    "license": "https://github.com/facebookresearch/SWAG/blob/main/LICENSE",
-}
+#     return model
 
 
-class ViT_B_16_Weights(WeightsEnum):
-    IMAGENET1K_V1 = Weights(
-        url="https://download.pytorch.org/models/vit_b_16-c867db91.pth",
-        transforms=partial(ImageClassification, crop_size=224),
-        meta={
-            **_COMMON_META,
-            "num_params": 86567656,
-            "min_size": (224, 224),
-            "recipe": "https://github.com/pytorch/vision/tree/main/references/classification#vit_b_16",
-            "_metrics": {
-                "ImageNet-1K": {
-                    "acc@1": 81.072,
-                    "acc@5": 95.318,
-                }
-            },
-            "_docs": """
-                These weights were trained from scratch by using a modified version of `DeIT
-                <https://arxiv.org/abs/2012.12877>`_'s training recipe.
-            """,
-        },
-    )
-    IMAGENET1K_SWAG_E2E_V1 = Weights(
-        url="https://download.pytorch.org/models/vit_b_16_swag-9ac1b537.pth",
-        transforms=partial(
-            ImageClassification,
-            crop_size=384,
-            resize_size=384,
-            interpolation=InterpolationMode.BICUBIC,
-        ),
-        meta={
-            **_COMMON_SWAG_META,
-            "num_params": 86859496,
-            "min_size": (384, 384),
-            "_metrics": {
-                "ImageNet-1K": {
-                    "acc@1": 85.304,
-                    "acc@5": 97.650,
-                }
-            },
-            "_docs": """
-                These weights are learnt via transfer learning by end-to-end fine-tuning the original
-                `SWAG <https://arxiv.org/abs/2201.08371>`_ weights on ImageNet-1K data.
-            """,
-        },
-    )
-    IMAGENET1K_SWAG_LINEAR_V1 = Weights(
-        url="https://download.pytorch.org/models/vit_b_16_lc_swag-4e70ced5.pth",
-        transforms=partial(
-            ImageClassification,
-            crop_size=224,
-            resize_size=224,
-            interpolation=InterpolationMode.BICUBIC,
-        ),
-        meta={
-            **_COMMON_SWAG_META,
-            "recipe": "https://github.com/pytorch/vision/pull/5793",
-            "num_params": 86567656,
-            "min_size": (224, 224),
-            "_metrics": {
-                "ImageNet-1K": {
-                    "acc@1": 81.886,
-                    "acc@5": 96.180,
-                }
-            },
-            "_docs": """
-                These weights are composed of the original frozen `SWAG <https://arxiv.org/abs/2201.08371>`_ trunk
-                weights and a linear classifier learnt on top of them trained on ImageNet-1K data.
-            """,
-        },
-    )
-    DEFAULT = IMAGENET1K_V1
+# _COMMON_META: Dict[str, Any] = {
+#     "categories": _IMAGENET_CATEGORIES,
+# }
+
+# _COMMON_SWAG_META = {
+#     **_COMMON_META,
+#     "recipe": "https://github.com/facebookresearch/SWAG",
+#     "license": "https://github.com/facebookresearch/SWAG/blob/main/LICENSE",
+# }
 
 
-def interpolate_embeddings(
-    image_size: int,
-    patch_size: int,
-    model_state: "OrderedDict[str, torch.Tensor]",
-    interpolation_mode: str = "bicubic",
-    reset_heads: bool = False,
-) -> "OrderedDict[str, torch.Tensor]":
-    """This function helps interpolating positional embeddings during checkpoint loading,
-    especially when you want to apply a pre-trained model on images with different resolution.
+# class ViT_B_16_Weights(WeightsEnum):
+#     IMAGENET1K_V1 = Weights(
+#         url="https://download.pytorch.org/models/vit_b_16-c867db91.pth",
+#         transforms=partial(ImageClassification, crop_size=224),
+#         meta={
+#             **_COMMON_META,
+#             "num_params": 86567656,
+#             "min_size": (224, 224),
+#             "recipe": "https://github.com/pytorch/vision/tree/main/references/classification#vit_b_16",
+#             "_metrics": {
+#                 "ImageNet-1K": {
+#                     "acc@1": 81.072,
+#                     "acc@5": 95.318,
+#                 }
+#             },
+#             "_docs": """
+#                 These weights were trained from scratch by using a modified version of `DeIT
+#                 <https://arxiv.org/abs/2012.12877>`_'s training recipe.
+#             """,
+#         },
+#     )
+#     IMAGENET1K_SWAG_E2E_V1 = Weights(
+#         url="https://download.pytorch.org/models/vit_b_16_swag-9ac1b537.pth",
+#         transforms=partial(
+#             ImageClassification,
+#             crop_size=384,
+#             resize_size=384,
+#             interpolation=InterpolationMode.BICUBIC,
+#         ),
+#         meta={
+#             **_COMMON_SWAG_META,
+#             "num_params": 86859496,
+#             "min_size": (384, 384),
+#             "_metrics": {
+#                 "ImageNet-1K": {
+#                     "acc@1": 85.304,
+#                     "acc@5": 97.650,
+#                 }
+#             },
+#             "_docs": """
+#                 These weights are learnt via transfer learning by end-to-end fine-tuning the original
+#                 `SWAG <https://arxiv.org/abs/2201.08371>`_ weights on ImageNet-1K data.
+#             """,
+#         },
+#     )
+#     IMAGENET1K_SWAG_LINEAR_V1 = Weights(
+#         url="https://download.pytorch.org/models/vit_b_16_lc_swag-4e70ced5.pth",
+#         transforms=partial(
+#             ImageClassification,
+#             crop_size=224,
+#             resize_size=224,
+#             interpolation=InterpolationMode.BICUBIC,
+#         ),
+#         meta={
+#             **_COMMON_SWAG_META,
+#             "recipe": "https://github.com/pytorch/vision/pull/5793",
+#             "num_params": 86567656,
+#             "min_size": (224, 224),
+#             "_metrics": {
+#                 "ImageNet-1K": {
+#                     "acc@1": 81.886,
+#                     "acc@5": 96.180,
+#                 }
+#             },
+#             "_docs": """
+#                 These weights are composed of the original frozen `SWAG <https://arxiv.org/abs/2201.08371>`_ trunk
+#                 weights and a linear classifier learnt on top of them trained on ImageNet-1K data.
+#             """,
+#         },
+#     )
+#     DEFAULT = IMAGENET1K_V1
 
-    Args:
-        image_size (int): Image size of the new model.
-        patch_size (int): Patch size of the new model.
-        model_state (OrderedDict[str, torch.Tensor]): State dict of the pre-trained model.
-        interpolation_mode (str): The algorithm used for upsampling. Default: bicubic.
-        reset_heads (bool): If true, not copying the state of heads. Default: False.
 
-    Returns:
-        OrderedDict[str, torch.Tensor]: A state dict which can be loaded into the new model.
-    """
-    # Shape of pos_embedding is (1, seq_length, hidden_dim)
-    pos_embedding = model_state["encoder.pos_embedding"]
-    n, seq_length, hidden_dim = pos_embedding.shape
-    if n != 1:
-        raise ValueError(f"Unexpected position embedding shape: {pos_embedding.shape}")
+# def interpolate_embeddings(
+#     image_size: int,
+#     patch_size: int,
+#     model_state: "OrderedDict[str, torch.Tensor]",
+#     interpolation_mode: str = "bicubic",
+#     reset_heads: bool = False,
+# ) -> "OrderedDict[str, torch.Tensor]":
+#     """This function helps interpolating positional embeddings during checkpoint loading,
+#     especially when you want to apply a pre-trained model on images with different resolution.
 
-    new_seq_length = (image_size // patch_size) ** 2 + 1
+#     Args:
+#         image_size (int): Image size of the new model.
+#         patch_size (int): Patch size of the new model.
+#         model_state (OrderedDict[str, torch.Tensor]): State dict of the pre-trained model.
+#         interpolation_mode (str): The algorithm used for upsampling. Default: bicubic.
+#         reset_heads (bool): If true, not copying the state of heads. Default: False.
 
-    # Need to interpolate the weights for the position embedding.
-    # We do this by reshaping the positions embeddings to a 2d grid, performing
-    # an interpolation in the (h, w) space and then reshaping back to a 1d grid.
-    if new_seq_length != seq_length:
-        # The class token embedding shouldn't be interpolated so we split it up.
-        seq_length -= 1
-        new_seq_length -= 1
-        pos_embedding_token = pos_embedding[:, :1, :]
-        pos_embedding_img = pos_embedding[:, 1:, :]
+#     Returns:
+#         OrderedDict[str, torch.Tensor]: A state dict which can be loaded into the new model.
+#     """
+#     # Shape of pos_embedding is (1, seq_length, hidden_dim)
+#     pos_embedding = model_state["encoder.pos_embedding"]
+#     n, seq_length, hidden_dim = pos_embedding.shape
+#     if n != 1:
+#         raise ValueError(f"Unexpected position embedding shape: {pos_embedding.shape}")
 
-        # (1, seq_length, hidden_dim) -> (1, hidden_dim, seq_length)
-        pos_embedding_img = pos_embedding_img.permute(0, 2, 1)
-        seq_length_1d = int(math.sqrt(seq_length))
-        if seq_length_1d * seq_length_1d != seq_length:
-            raise ValueError(
-                f"seq_length is not a perfect square! Instead got seq_length_1d * seq_length_1d = {seq_length_1d * seq_length_1d } and seq_length = {seq_length}"
-            )
+#     new_seq_length = (image_size // patch_size) ** 2 + 1
 
-        # (1, hidden_dim, seq_length) -> (1, hidden_dim, seq_l_1d, seq_l_1d)
-        pos_embedding_img = pos_embedding_img.reshape(
-            1, hidden_dim, seq_length_1d, seq_length_1d
-        )
-        new_seq_length_1d = image_size // patch_size
+#     # Need to interpolate the weights for the position embedding.
+#     # We do this by reshaping the positions embeddings to a 2d grid, performing
+#     # an interpolation in the (h, w) space and then reshaping back to a 1d grid.
+#     if new_seq_length != seq_length:
+#         # The class token embedding shouldn't be interpolated so we split it up.
+#         seq_length -= 1
+#         new_seq_length -= 1
+#         pos_embedding_token = pos_embedding[:, :1, :]
+#         pos_embedding_img = pos_embedding[:, 1:, :]
 
-        # Perform interpolation.
-        # (1, hidden_dim, seq_l_1d, seq_l_1d) -> (1, hidden_dim, new_seq_l_1d, new_seq_l_1d)
-        new_pos_embedding_img = nn.functional.interpolate(
-            pos_embedding_img,
-            size=new_seq_length_1d,
-            mode=interpolation_mode,
-            align_corners=True,
-        )
+#         # (1, seq_length, hidden_dim) -> (1, hidden_dim, seq_length)
+#         pos_embedding_img = pos_embedding_img.permute(0, 2, 1)
+#         seq_length_1d = int(math.sqrt(seq_length))
+#         if seq_length_1d * seq_length_1d != seq_length:
+#             raise ValueError(
+#                 f"seq_length is not a perfect square! Instead got seq_length_1d * seq_length_1d = {seq_length_1d * seq_length_1d } and seq_length = {seq_length}"
+#             )
 
-        # (1, hidden_dim, new_seq_l_1d, new_seq_l_1d) -> (1, hidden_dim, new_seq_length)
-        new_pos_embedding_img = new_pos_embedding_img.reshape(
-            1, hidden_dim, new_seq_length
-        )
+#         # (1, hidden_dim, seq_length) -> (1, hidden_dim, seq_l_1d, seq_l_1d)
+#         pos_embedding_img = pos_embedding_img.reshape(
+#             1, hidden_dim, seq_length_1d, seq_length_1d
+#         )
+#         new_seq_length_1d = image_size // patch_size
 
-        # (1, hidden_dim, new_seq_length) -> (1, new_seq_length, hidden_dim)
-        new_pos_embedding_img = new_pos_embedding_img.permute(0, 2, 1)
-        new_pos_embedding = torch.cat(
-            [pos_embedding_token, new_pos_embedding_img], dim=1
-        )
+#         # Perform interpolation.
+#         # (1, hidden_dim, seq_l_1d, seq_l_1d) -> (1, hidden_dim, new_seq_l_1d, new_seq_l_1d)
+#         new_pos_embedding_img = nn.functional.interpolate(
+#             pos_embedding_img,
+#             size=new_seq_length_1d,
+#             mode=interpolation_mode,
+#             align_corners=True,
+#         )
 
-        model_state["encoder.pos_embedding"] = new_pos_embedding
+#         # (1, hidden_dim, new_seq_l_1d, new_seq_l_1d) -> (1, hidden_dim, new_seq_length)
+#         new_pos_embedding_img = new_pos_embedding_img.reshape(
+#             1, hidden_dim, new_seq_length
+#         )
 
-        if reset_heads:
-            model_state_copy: "OrderedDict[str, torch.Tensor]" = OrderedDict()
-            for k, v in model_state.items():
-                if not k.startswith("heads"):
-                    model_state_copy[k] = v
-            model_state = model_state_copy
+#         # (1, hidden_dim, new_seq_length) -> (1, new_seq_length, hidden_dim)
+#         new_pos_embedding_img = new_pos_embedding_img.permute(0, 2, 1)
+#         new_pos_embedding = torch.cat(
+#             [pos_embedding_token, new_pos_embedding_img], dim=1
+#         )
 
-    return model_state
+#         model_state["encoder.pos_embedding"] = new_pos_embedding
+
+#         if reset_heads:
+#             model_state_copy: "OrderedDict[str, torch.Tensor]" = OrderedDict()
+#             for k, v in model_state.items():
+#                 if not k.startswith("heads"):
+#                     model_state_copy[k] = v
+#             model_state = model_state_copy
+
+#     return model_state
 
 
 # # The dictionary below is internal implementation detail and will be removed in v0.15
@@ -540,53 +527,53 @@ def interpolate_embeddings(
 # )
 
 
-class MLPBlock(MLP):
-    """Transformer MLP block."""
+# class MLPBlock(MLP):
+#     """Transformer MLP block."""
 
-    _version = 2
+#     _version = 2
 
-    def __init__(self, in_dim: int, mlp_dim: int, dropout: float):
-        super().__init__(
-            in_dim,
-            [mlp_dim, in_dim],
-            activation_layer=nn.GELU,
-            inplace=None,
-            dropout=dropout,
-        )
+#     def __init__(self, in_dim: int, mlp_dim: int, dropout: float):
+#         super().__init__(
+#             in_dim,
+#             [mlp_dim, in_dim],
+#             activation_layer=nn.GELU,
+#             inplace=None,
+#             dropout=dropout,
+#         )
 
-        for m in self.modules():
-            if isinstance(m, nn.Linear):
-                nn.init.xavier_uniform_(m.weight)
-                if m.bias is not None:
-                    nn.init.normal_(m.bias, std=1e-6)
+#         for m in self.modules():
+#             if isinstance(m, nn.Linear):
+#                 nn.init.xavier_uniform_(m.weight)
+#                 if m.bias is not None:
+#                     nn.init.normal_(m.bias, std=1e-6)
 
-    def _load_from_state_dict(
-        self,
-        state_dict,
-        prefix,
-        local_metadata,
-        strict,
-        missing_keys,
-        unexpected_keys,
-        error_msgs,
-    ):
-        version = local_metadata.get("version", None)
+#     def _load_from_state_dict(
+#         self,
+#         state_dict,
+#         prefix,
+#         local_metadata,
+#         strict,
+#         missing_keys,
+#         unexpected_keys,
+#         error_msgs,
+#     ):
+#         version = local_metadata.get("version", None)
 
-        if version is None or version < 2:
-            # Replacing legacy MLPBlock with MLP. See https://github.com/pytorch/vision/pull/6053
-            for i in range(2):
-                for type in ["weight", "bias"]:
-                    old_key = f"{prefix}linear_{i+1}.{type}"
-                    new_key = f"{prefix}{3*i}.{type}"
-                    if old_key in state_dict:
-                        state_dict[new_key] = state_dict.pop(old_key)
+#         if version is None or version < 2:
+#             # Replacing legacy MLPBlock with MLP. See https://github.com/pytorch/vision/pull/6053
+#             for i in range(2):
+#                 for type in ["weight", "bias"]:
+#                     old_key = f"{prefix}linear_{i+1}.{type}"
+#                     new_key = f"{prefix}{3*i}.{type}"
+#                     if old_key in state_dict:
+#                         state_dict[new_key] = state_dict.pop(old_key)
 
-        super()._load_from_state_dict(
-            state_dict,
-            prefix,
-            local_metadata,
-            strict,
-            missing_keys,
-            unexpected_keys,
-            error_msgs,
-        )
+#         super()._load_from_state_dict(
+#             state_dict,
+#             prefix,
+#             local_metadata,
+#             strict,
+#             missing_keys,
+#             unexpected_keys,
+#             error_msgs,
+#         )
