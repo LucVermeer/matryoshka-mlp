@@ -175,8 +175,8 @@ if __name__ == "__main__":
     model.eval()
     layers = list(range(12))
     activation, gradients = register_hooks(model, layers)
-    test_loader = load_dummy_data(IMAGE_SIZE, num_classes=1000)
-    # test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, subset_percent=0.01, batch_size=BATCH_SIZE)
+    # test_loader = load_dummy_data(IMAGE_SIZE, num_classes=1000)
+    test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, subset_percent=0.01, batch_size=BATCH_SIZE)
     criterion = torch.nn.CrossEntropyLoss()
     kfac_importance = calculate_kfac_importance(model, test_loader, device, criterion)
 
