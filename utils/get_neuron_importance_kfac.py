@@ -5,6 +5,7 @@ import os
 from models.vit_b_16 import VisionTransformer
 from tqdm import tqdm
 from utils.data import load_dummy_data, load_data
+import wandb
 
 # Constants
 DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/val"
@@ -176,54 +177,6 @@ if __name__ == "__main__":
     layers = list(range(12))
     activation, gradients = register_hooks(model, layers)
     # test_loader = load_dummy_data(IMAGE_SIZE, num_classes=1000)
-    test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, subset_percent=0.01, batch_size=BATCH_SIZE)
+    test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, subset_percent=1, batch_size=BATCH_SIZE)
     criterion = torch.nn.CrossEntropyLoss()
     kfac_importance = calculate_kfac_importance(model, test_loader, device, criterion)
-
-
-
-
-# def calculate_obd_losses(model, layers, activation, gradients):
-#     for layer in layers:
-#         G1, A1 = create_cov_matrices(
-#             activation[f"encoder.layers.encoder_layer_{layer}.mlp.linear1"],
-#             gradients[f"encoder.layers.encoder_layer_{layer}.mlp.linear1"],
-#         )
-#         G2, A2 = create_cov_matrices(
-#             activation[f"encoder.layers.encoder_layer_{layer}.mlp.linear2"],
-#             gradients[f"encoder.layers.encoder_layer_{layer}.mlp.linear2"],
-#         )
-
-#         theta_linear1 = get_deep_attr(
-#             model, f"encoder.layers.encoder_layer_{layer}.mlp.linear1.weight"
-#         )
-#         theta_linear2 = get_deep_attr(
-#             model, f"encoder.layers.encoder_layer_{layer}.mlp.linear2.weight"
-#         )
-
-#         row_loss_file = f"losses/kfac/row_loss_layer_{layer}.pt"
-#         column_loss_file = f"losses/kfac/column_loss_layer_{layer}.pt"
-#         row_loss = load_or_initialize_loss_array(row_loss_file, len(theta_linear1))
-#         column_loss = load_or_initialize_loss_array(
-#             column_loss_file, len(theta_linear2[0])
-#         )
-
-#         # Calculate row losses
-#         for i in tqdm(
-#             range(len(theta_linear1)), desc=f"Calculating row losses for layer {layer}"
-#         ):
-#             if row_loss[i] == 0:
-#                 loss = compute_obd_loss(G1, A1, theta_linear1, i, "row")
-#                 row_loss[i] = loss
-
-#         # Calculate column losses
-#         for i in tqdm(
-#             range(len(theta_linear2[0])),
-#             desc=f"Calculating column losses for layer {layer}",
-#         ):
-#             if column_loss[i] == 0:
-#                 loss = compute_obd_loss(G2, A2, theta_linear2, i, "column")
-#                 column_loss[i] = loss
-
-#         save_loss_array(row_loss_file, row_loss)
-#         save_loss_array(column_loss_file, column_loss)
