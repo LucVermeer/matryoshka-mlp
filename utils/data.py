@@ -33,9 +33,9 @@ class DummyDataset(Dataset):
         return image, label
 
 
-def load_dummy_data(image_size, num_classes, subset_percent=0.001, batch_size=1):
+def load_dummy_data(image_size, num_classes, subset_percent=0.01, batch_size=1):
     # Define the size of the dummy dataset
-    dummy_dataset_size = 1000  # You can adjust this number as needed
+    dummy_dataset_size = 500
 
     # Calculate subset size
     subset_size = int(dummy_dataset_size * subset_percent)
