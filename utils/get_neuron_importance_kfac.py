@@ -98,81 +98,27 @@ def compute_obd_loss(G, A, theta, i, method="row"):
     return loss.item()
 
 
-def load_or_initialize_loss_array(file_name, size):
+def append_loss_array(file_name, new_losses): 
+    new_losses = new_losses.unsqueeze(dim=1)
     if os.path.exists(file_name):
-        loss_array = torch.load(file_name)
-    else:
-        loss_array = torch.zeros(size)
-    return loss_array
-
-
-def save_loss_array(file_name, loss_array):
-    torch.save(loss_array, file_name)
-
-
-def calculate_obd_losses(model, layers, activation, gradients):
-    for layer in layers:
-        G1, A1 = create_cov_matrices(
-            activation[f"encoder.layers.encoder_layer_{layer}.mlp.linear1"],
-            gradients[f"encoder.layers.encoder_layer_{layer}.mlp.linear1"],
-        )
-        G2, A2 = create_cov_matrices(
-            activation[f"encoder.layers.encoder_layer_{layer}.mlp.linear2"],
-            gradients[f"encoder.layers.encoder_layer_{layer}.mlp.linear2"],
-        )
-
-        theta_linear1 = get_deep_attr(
-            model, f"encoder.layers.encoder_layer_{layer}.mlp.linear1.weight"
-        )
-        theta_linear2 = get_deep_attr(
-            model, f"encoder.layers.encoder_layer_{layer}.mlp.linear2.weight"
-        )
-
-        row_loss_file = f"losses/kfac/row_loss_layer_{layer}.pt"
-        column_loss_file = f"losses/kfac/column_loss_layer_{layer}.pt"
-        row_loss = load_or_initialize_loss_array(row_loss_file, len(theta_linear1))
-        column_loss = load_or_initialize_loss_array(
-            column_loss_file, len(theta_linear2[0])
-        )
-
-        # Calculate row losses
-        for i in tqdm(
-            range(len(theta_linear1)), desc=f"Calculating row losses for layer {layer}"
-        ):
-            if row_loss[i] == 0:
-                loss = compute_obd_loss(G1, A1, theta_linear1, i, "row")
-                row_loss[i] = loss
-
-        # Calculate column losses
-        for i in tqdm(
-            range(len(theta_linear2[0])),
-            desc=f"Calculating column losses for layer {layer}",
-        ):
-            if column_loss[i] == 0:
-                loss = compute_obd_loss(G2, A2, theta_linear2, i, "column")
-                column_loss[i] = loss
-
-        save_loss_array(row_loss_file, row_loss)
-        save_loss_array(column_loss_file, column_loss)
-
-
-def append_loss_array(file_name, new_losses):
-    if os.path.exists(file_name):
+        print(f"Updating existing loss array from {file_name}")
         existing_losses = torch.load(file_name)
-        updated_losses = torch.cat((existing_losses, new_losses), dim=0)
+        updated_losses = torch.cat((existing_losses, new_losses), dim=1)
     else:
+        print(f"Initializing new loss array for {file_name}")
         updated_losses = new_losses
     torch.save(updated_losses, file_name)
 
 
-def calculate_kfac_importance(model, test_loader, device):
+def calculate_kfac_importance(model, test_loader, device, criterion):
     model.to(device)
     model.eval()  # Ensure the model is in evaluation mode.
 
+    print("Calculating KFAC importance scores...")
     for batch_idx, (inputs, targets) in enumerate(test_loader):
         inputs, targets = inputs.to(device), targets.to(device)
         outputs = model(inputs)  # This triggers the forward hooks.
-        loss = outputs.mean()  # Placeholder for backprop trigger.
+        loss = criterion(outputs, targets)  # Calculate the loss using cross entropy.
         loss.backward()  # This triggers the backward hooks.
 
         # For each layer, calculate OBD loss and append to files.
@@ -229,6 +175,55 @@ if __name__ == "__main__":
     model.eval()
     layers = list(range(12))
     activation, gradients = register_hooks(model, layers)
-    # test_loader = load_dummy_data(IMAGE_SIZE, num_classes=1000)
-    test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, subset_percent=0.01, batch_size=BATCH_SIZE)
-    kfac_importance = calculate_kfac_importance(model, test_loader, device)
+    test_loader = load_dummy_data(IMAGE_SIZE, num_classes=1000)
+    # test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, subset_percent=0.01, batch_size=BATCH_SIZE)
+    criterion = torch.nn.CrossEntropyLoss()
+    kfac_importance = calculate_kfac_importance(model, test_loader, device, criterion)
+
+
+
+
+# def calculate_obd_losses(model, layers, activation, gradients):
+#     for layer in layers:
+#         G1, A1 = create_cov_matrices(
+#             activation[f"encoder.layers.encoder_layer_{layer}.mlp.linear1"],
+#             gradients[f"encoder.layers.encoder_layer_{layer}.mlp.linear1"],
+#         )
+#         G2, A2 = create_cov_matrices(
+#             activation[f"encoder.layers.encoder_layer_{layer}.mlp.linear2"],
+#             gradients[f"encoder.layers.encoder_layer_{layer}.mlp.linear2"],
+#         )
+
+#         theta_linear1 = get_deep_attr(
+#             model, f"encoder.layers.encoder_layer_{layer}.mlp.linear1.weight"
+#         )
+#         theta_linear2 = get_deep_attr(
+#             model, f"encoder.layers.encoder_layer_{layer}.mlp.linear2.weight"
+#         )
+
+#         row_loss_file = f"losses/kfac/row_loss_layer_{layer}.pt"
+#         column_loss_file = f"losses/kfac/column_loss_layer_{layer}.pt"
+#         row_loss = load_or_initialize_loss_array(row_loss_file, len(theta_linear1))
+#         column_loss = load_or_initialize_loss_array(
+#             column_loss_file, len(theta_linear2[0])
+#         )
+
+#         # Calculate row losses
+#         for i in tqdm(
+#             range(len(theta_linear1)), desc=f"Calculating row losses for layer {layer}"
+#         ):
+#             if row_loss[i] == 0:
+#                 loss = compute_obd_loss(G1, A1, theta_linear1, i, "row")
+#                 row_loss[i] = loss
+
+#         # Calculate column losses
+#         for i in tqdm(
+#             range(len(theta_linear2[0])),
+#             desc=f"Calculating column losses for layer {layer}",
+#         ):
+#             if column_loss[i] == 0:
+#                 loss = compute_obd_loss(G2, A2, theta_linear2, i, "column")
+#                 column_loss[i] = loss
+
+#         save_loss_array(row_loss_file, row_loss)
+#         save_loss_array(column_loss_file, column_loss)
