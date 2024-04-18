@@ -1,78 +1,25 @@
-"""Goal of this file is to implement the K-FAC algorithm for the thesis.
-The K-FAC algorithm is a second-order optimization algorithm that is used to train deep neural networks.
-The algorithm is based on the Kronecker-factored approximation to the Fisher information matrix, which is the second derivative of the loss function with respect to the model parameters.
-The Fisher information matrix is a measure of the amount of information that an observable random variable X carries about an unknown parameter θ of a distribution that models X.
-We use this derivation to determine which rows and columns of the linear layers in the model are most important and which are not (and can be pruned).
-"""
-
 import torch
-import torch.nn as nn
-from utils.collect_abs_output import collect_neuron_importance, process_layer_outputs
-from utils.data import load_dummy_data, load_data
+import math
+import numpy as np
+import os
 from models.vit_b_16 import VisionTransformer
-from typing import List
+from tqdm import tqdm
+from utils.data import load_dummy_data, load_data
+import wandb
 
-
+# Constants
 DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/val"
 LABEL_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Annotations/CLS-LOC/val"
 NUM_LAYERS = 12
 IMAGE_SIZE = 224
 CLASSES_FILE = "/scratch-nvme/ml-datasets/imagenet/LOC_synset_mapping.txt"
-BATCH_SIZE = 64
-STEPS = 1
+BATCH_SIZE = 128
 
 
-def hook_fn(
-    module: nn.Module, grad_input: torch.Tensor, grad_output: torch.Tensor
-) -> None:
-    # Compute the Kronecker product between grad_output and grad_input[0] (the gradient w.r.t to the input of the layer)
-    # Note: grad_input[0] contains the gradient w.r.t to the input features of the layer,
-    # and grad_output contains the gradient w.r.t to the output of the layer.
-    # For simplicity, we consider the first element of grad_output and grad_input
-    grad_output_matrix = grad_output[0].detach().view(grad_output[0].shape[0], -1)
-    grad_input_matrix = grad_input[0].detach().view(grad_input[0].shape[0], -1)
-    kronecker_product = torch.bmm(
-        grad_output_matrix.unsqueeze(2), grad_input_matrix.unsqueeze(1)
-    )
-
-    # Store the Kronecker product for later use or analysis
-    module.kronecker_product = kronecker_product
-    print("Hooked")
-
-
-def register_hooks(
-    model: nn.Module, layers_of_interest: List
-) -> List[torch.utils.hooks.RemovableHandle]:
-    """
-    Registers backward hooks to capture gradients in layers of interest.
-    """
-
-    # Check if correct layers are selected and exist within the model
-    for layer in layers_of_interest:
-        if layer is None:
-            raise ValueError("Layer not found in model")
-
-    hook_handles = []
-
-    for layer in layers_of_interest:
-        # Register the hook
-        handle = layer.register_full_backward_hook(hook_fn)
-        hook_handles.append(handle)
-    return hook_handles
-
-
-# Custom function to accumulate Kronecker products
-def accumulate_kronecker(layer, product):
-    if layer not in kronecker_accumulator:
-        kronecker_accumulator[layer] = product
-    else:
-        kronecker_accumulator[layer] += product
-
-
-if __name__ == "__main__":
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    # test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, subset_percent=0.01)
-    test_loader = load_dummy_data(IMAGE_SIZE, num_classes=1000)
+# Initialize the model with predefined configurations
+def init_vit_model():
+    NUM_LAYERS = 12
+    IMAGE_SIZE = 224
     model = VisionTransformer(
         image_size=IMAGE_SIZE,
         patch_size=16,
@@ -82,65 +29,161 @@ if __name__ == "__main__":
         mlp_dim=3072,
         num_classes=1000,
         dropout=0.0,
-        collect_abs_outputs=False,
-    ).to(device)
+    )
+    # Assuming the model weights path is correctly specified
+    model.load_state_dict(
+        torch.load("weights/vit_b_16_mat.pth", map_location=torch.device("cpu"))
+    )
+    return model
 
-    model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
-    # model.eval()
-    model.train()
 
-    layers_of_interest = [
-        layer
-        for i in range(NUM_LAYERS)
-        for layer in (
-            model.encoder.layers[i].mlp.linear1,
-            model.encoder.layers[i].mlp.linear2,
-        )
-    ]
+# Function to navigate to a deep attribute given a path
+def get_deep_attr(obj, attr_path):
+    for attr in attr_path.split("."):
+        obj = getattr(obj, attr)
+    return obj
 
-    hook_handles = register_hooks(model, layers_of_interest)
 
-    # Initialize a dictionary to store the accumulated Kronecker products
-    kronecker_accumulator = {}
+# Hook registration functions
+def register_hooks(model, layers):
+    activation = {}
+    gradients = {}
 
-    # Load your data
-    test_loader = load_dummy_data(IMAGE_SIZE, num_classes=1000)
+    def get_activation(name):
+        def hook(model, input, output):
+            activation[name] = input[0].detach()
 
-    # Define your loss function (e.g., cross-entropy for classification tasks)
-    loss_function = nn.CrossEntropyLoss()
+        return hook
 
-    # Loop over the dataset and perform forward and backward passes
-    for inputs, labels in test_loader:
-        inputs, labels = inputs.to(device), labels.to(device)
+    def get_gradients(name):
+        def hook(model, grad_input, grad_output):
+            gradients[name] = grad_output[0].detach()
 
-        # Zero the gradients (important for each iteration)
-        model.zero_grad()
+        return hook
 
-        # Forward pass
-        outputs = model(inputs)
+    for layer in layers:
+        layer_paths = [
+            f"encoder.layers.encoder_layer_{layer}.mlp.linear1",
+            f"encoder.layers.encoder_layer_{layer}.mlp.linear2",
+        ]
+        for path in layer_paths:
+            layer = get_deep_attr(model, path)
+            layer.register_forward_hook(get_activation(path))
+            layer.register_full_backward_hook(get_gradients(path))
 
-        # Calculate loss
-        loss = loss_function(outputs, labels)
+    return activation, gradients
 
-        # Backward pass
-        loss.backward()
 
-        # Accumulate Kronecker products
-        for layer in layers_of_interest:
-            accumulate_kronecker(layer, layer.kronecker_product)
-        STEPS -= 1
-        if STEPS == 0:
-            break
+# Compute the covariance matrices
+def create_cov_matrices(activation, gradient):
+    n = gradient.shape[0] * gradient.shape[1]
+    gradient = torch.sum(gradient, dim=0)
+    gradient = torch.sum(gradient, dim=0)
+    gradient = gradient / math.sqrt(n)
+    G = torch.outer(gradient, gradient)
 
-    # Average the Kronecker products (after the loop)
-    for layer, accumulator in kronecker_accumulator.items():
-        kronecker_accumulator[layer] = accumulator / len(test_loader)
+    n = activation.shape[0] * activation.shape[1]
+    activation = torch.sum(activation, dim=0)
+    activation = torch.sum(activation, dim=0)
+    activation = activation / math.sqrt(n)
+    A = torch.outer(activation, activation)
+    return G, A
 
-    # Analyze Kronecker products: Eigen Decomposition
-    for layer, kronecker_product in kronecker_accumulator.items():
-        eigenvalues, _ = torch.symeig(kronecker_product, eigenvectors=True)
-        print(f"Layer: {layer}, Eigenvalues: {eigenvalues}")
 
-    # Cleanup: Remove hooks after analysis
-    for handle in hook_handles:
-        handle.remove()
+# Compute the Optimal Brain Damage loss
+def compute_obd_loss(G, A, theta, i, method="row"):
+    if method == "row":
+        loss = 1/2 * torch.matmul(theta[i], torch.matmul(A, theta[i].T)) / G[i, i]
+    else:
+        loss = 1/2 * torch.matmul(theta[:, i], torch.matmul(G, theta[:, i])) / A[i, i]
+    return loss.item()
+
+# def compute_obs_loss(G, A, theta, i, method="row"):
+#     if method == "row":
+#         loss = torch.matmul(theta[i], torch.matmul(A, theta[i].T)) / G[i, i]
+#     else:
+#         loss = torch.matmul(theta[:, i], torch.matmul(G, theta[:, i])) / A[i, i]
+#     return loss.item()
+
+
+def append_loss_array(file_name, new_losses): 
+    new_losses = new_losses.unsqueeze(dim=1)
+    if os.path.exists(file_name):
+        print(f"Updating existing loss array from {file_name}")
+        existing_losses = torch.load(file_name)
+        updated_losses = torch.cat((existing_losses, new_losses), dim=1)
+    else:
+        print(f"Initializing new loss array for {file_name}")
+        updated_losses = new_losses
+    torch.save(updated_losses, file_name)
+
+
+def calculate_kfac_importance(model, test_loader, device, criterion):
+    model.to(device)
+    model.eval()  # Ensure the model is in evaluation mode.
+
+    print("Calculating KFAC importance scores...")
+    for batch_idx, (inputs, targets) in enumerate(test_loader):
+        inputs, targets = inputs.to(device), targets.to(device)
+        outputs = model(inputs)  # This triggers the forward hooks.
+        loss = criterion(outputs, targets)  # Calculate the loss using cross entropy.
+        loss.backward()  # This triggers the backward hooks.
+
+        # For each layer, calculate OBD loss and append to files.
+        for layer in layers:
+            # Get activations and gradients from hooks.
+            activation_layer1 = activation[
+                f"encoder.layers.encoder_layer_{layer}.mlp.linear1"
+            ]
+            gradients_layer1 = gradients[
+                f"encoder.layers.encoder_layer_{layer}.mlp.linear1"
+            ]
+            activation_layer2 = activation[
+                f"encoder.layers.encoder_layer_{layer}.mlp.linear2"
+            ]
+            gradients_layer2 = gradients[
+                f"encoder.layers.encoder_layer_{layer}.mlp.linear2"
+            ]
+
+            # Compute covariance matrices.
+            G1, A1 = create_cov_matrices(activation_layer1, gradients_layer1)
+            G2, A2 = create_cov_matrices(activation_layer2, gradients_layer2)
+
+            # Compute OBD losses.
+            theta_linear1 = get_deep_attr(
+                model, f"encoder.layers.encoder_layer_{layer}.mlp.linear1.weight"
+            )
+            theta_linear2 = get_deep_attr(
+                model, f"encoder.layers.encoder_layer_{layer}.mlp.linear2.weight"
+            )
+
+            row_losses = [
+                compute_obd_loss(G1, A1, theta_linear1, i, "row")
+                for i in range(len(theta_linear1))
+            ]
+            column_losses = [
+                compute_obd_loss(G2, A2, theta_linear2, i, "column")
+                for i in range(len(theta_linear2[0]))
+            ]
+
+            # Append new losses to files.
+            row_loss_file = f"losses/kfac/row_loss_layer_{layer}.pt"
+            column_loss_file = f"losses/kfac/column_loss_layer_{layer}.pt"
+
+            append_loss_array(row_loss_file, torch.tensor(row_losses))
+            append_loss_array(column_loss_file, torch.tensor(column_losses))
+
+    # The actual importance scores calculation or aggregation can happen after this function,
+    # based on the updated and accumulated losses in each file.
+
+
+if __name__ == "__main__":
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = init_vit_model()
+    model.eval()
+    layers = list(range(12))
+    activation, gradients = register_hooks(model, layers)
+    # test_loader = load_dummy_data(IMAGE_SIZE, num_classes=1000)
+    test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, subset_percent=1, batch_size=BATCH_SIZE)
+    criterion = torch.nn.CrossEntropyLoss()
+    kfac_importance = calculate_kfac_importance(model, test_loader, device, criterion)

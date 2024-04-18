@@ -51,10 +51,10 @@ def main():
     test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE)
 
     m_lists = [
-        [3072] * (NUM_LAYERS - 1) + [3000],
         [3072] * NUM_LAYERS,
-        # [768] * NUM_LAYERS,
-        # [384] * NUM_LAYERS,
+        [1536] * NUM_LAYERS,
+        [768] * NUM_LAYERS,
+        [384] * NUM_LAYERS,
     ]
 
     for m_list in m_lists:
@@ -70,7 +70,7 @@ def main():
             m_list=m_list,
         ).to(device)
 
-        model.load_state_dict(torch.load("weights/vit_b_16_mat_reordered.pth"))
+        model.load_state_dict(torch.load("weights/vit_b_16_reordered_kfac.pth"))
 
         start = time.time()
         accuracy = evaluate_model(model, test_loader, device)

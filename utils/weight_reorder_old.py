@@ -66,6 +66,7 @@ if __name__ == "__main__":
     model.eval()
 
     neuron_importance = collect_neuron_importance(model, test_loader, device)
+    
     permutation_dict = {}
     for layer_idx, layer_outputs in neuron_importance.items():
         top_scores, top_stds = process_layer_outputs(layer_outputs, n_neurons=3072)
