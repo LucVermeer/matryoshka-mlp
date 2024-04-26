@@ -28,18 +28,6 @@ EARLY_BUFFER = False
 
 torch.backends.cuda.matmul.allow_tf32 = False
 torch.backends.cudnn.allow_tf32 = False
-
-# def get_mods(model):
-#     mods = []
-#     for layer in range(12):
-#         mods.append(get_deep_attr(
-#             model, f"encoder.layers.encoder_layer_{layer}.mlp.linear1.weight"
-#         ))
-#         mods.append(get_deep_attr(
-#             model, f"encoder.layers.encoder_layer_{layer}.mlp.linear2.weight"
-#         ))
-
-#     return mods
     
 
 def get_mods(layer):
@@ -488,21 +476,10 @@ class KFAC(Curvature):
                 )
                 losses = 0.0
                 for i, (inputs, targets) in enumerate(train_dataloader):
-                    # print(type(batch))
                     if i % 10 == 0:
                         print(f"\tPass {i+1}/{len(train_dataloader)}")
 
-                    # if len(batch.return_tensors[0]) == 2:
-                    #     batch = torch.tensor(batch.return_tensors[0][0]).to(dev)
-                    # elif len(batch.return_tensors[0]) > 2:
-                    #     batch = torch.tensor([batch.return_tensors[0]]).to(dev)
-                    # else:
-                    #     raise ValueError(f"Something went wrong parsing the input batch shape")
-
                     out = model(inputs)
-
-                    # logits = out["logits"]
-
                     loss = nn.CrossEntropyLoss()
                     
                     L = loss(out, targets)
@@ -664,7 +641,7 @@ if __name__ == '__main__':
     model = init_vit_model()
     # curv = Curvature(model)
     
-    train_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, subset_percent=1, batch_size=BATCH_SIZE)
+    train_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, subset_percent=0.01, batch_size=BATCH_SIZE)
     # train_loader = load_dummy_data(IMAGE_SIZE, num_classes=1000, batch_size=16)
     kfac = KFAC(model, train_loader, fisher_samples=0, krank=1, use_iad=True)
     # Save kfac
