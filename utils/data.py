@@ -6,6 +6,7 @@ from PIL import Image
 import os
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from transformers import DefaultDataCollator
 
 
 
