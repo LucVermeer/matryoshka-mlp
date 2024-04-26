@@ -98,13 +98,6 @@ def compute_obd_loss(G, A, theta, i, method="row"):
         loss = 1/2 * torch.matmul(theta[:, i], torch.matmul(G, theta[:, i])) / A[i, i]
     return loss.item()
 
-# def compute_obs_loss(G, A, theta, i, method="row"):
-#     if method == "row":
-#         loss = torch.matmul(theta[i], torch.matmul(A, theta[i].T)) / G[i, i]
-#     else:
-#         loss = torch.matmul(theta[:, i], torch.matmul(G, theta[:, i])) / A[i, i]
-#     return loss.item()
-
 
 def append_loss_array(file_name, new_losses): 
     new_losses = new_losses.unsqueeze(dim=1)

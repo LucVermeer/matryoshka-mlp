@@ -70,7 +70,7 @@ def main():
             m_list=m_list,
         ).to(device)
 
-        model.load_state_dict(torch.load("weights/vit_b_16_reordered_kfac.pth"))
+        model.load_state_dict(torch.load("weights/vit_b_16_mat_reordered.pth"))
 
         start = time.time()
         accuracy = evaluate_model(model, test_loader, device)
