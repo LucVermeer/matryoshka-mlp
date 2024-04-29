@@ -641,7 +641,7 @@ if __name__ == '__main__':
     model = init_vit_model()
     # curv = Curvature(model)
     
-    train_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, subset_percent=0.01, batch_size=BATCH_SIZE)
+    train_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, subset_percent=0.1, batch_size=BATCH_SIZE)
     # train_loader = load_dummy_data(IMAGE_SIZE, num_classes=1000, batch_size=16)
     kfac = KFAC(model, train_loader, fisher_samples=0, krank=1, use_iad=True)
     # Save kfac
