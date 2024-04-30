@@ -4,3 +4,4 @@ weights/
 **.out
 binaries/
 losses/
+vit-surgeon/

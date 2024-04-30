@@ -645,5 +645,5 @@ if __name__ == '__main__':
     # train_loader = load_dummy_data(IMAGE_SIZE, num_classes=1000, batch_size=16)
     kfac = KFAC(model, train_loader, fisher_samples=0, krank=1, use_iad=True)
     # Save kfac
-    torch.save(kfac.curvature, "binaries/curvature.pt")
+    torch.save(kfac, "binaries/curvature.pth")
     print("Curvature saved")
