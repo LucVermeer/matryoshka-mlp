@@ -170,7 +170,6 @@ class VisionTransformer(nn.Module):
         self.representation_size = representation_size
         self.norm_layer = norm_layer
         self.collect_abs_outputs = collect_abs_outputs
-        assert m_list == None
         if conv_stem_configs is not None:
             # As per https://arxiv.org/abs/2106.14881
             seq_proj = nn.Sequential()
