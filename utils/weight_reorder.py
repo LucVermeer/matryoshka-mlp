@@ -6,7 +6,7 @@ import argparse
 def permute_weights_based_on_loss(loss_type, model):
     loss_dict = torch.load(f"losses/losses_{loss_type}.pth")
     for layer in range(12): 
-        print(f"Processing layer {layer}")
+        # print(f"Processing layer {layer}")
         joint_losses = loss_dict[f"FF_{layer}"]['joint']
         
         # Calculate the mean losses and get indices for sorting
@@ -36,11 +36,12 @@ if __name__ == "__main__":
         num_heads=12, num_layers=12, mlp_dim=3072,
         num_classes=1000, dropout=0.0
     )
-    
+
     model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
 
     if args.kfac:
         loss_type = "kfac"
+    print(f"Reordering weights based on {loss_type} losses")
     reordered_model = permute_weights_based_on_loss(loss_type, model)
     # Save the reordered weights
-    torch.save(reordered_model.state_dict(), "weights/vit_b_16_reordered_kfac.pth")
+    torch.save(reordered_model.state_dict(), f"weights/vit_b_16_reordered_{loss_type}.pth")
