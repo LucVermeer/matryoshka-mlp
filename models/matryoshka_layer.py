@@ -19,14 +19,19 @@ class FeedForward(nn.Module):
 
 
 class SlicedLinear(nn.Linear):
-    def __init__(self, in_features, out_features, bias=True, slice_dim=None):
+    def __init__(self, in_features, out_features, mode='row', bias=True, slice_dim=None):
         super(SlicedLinear, self).__init__(in_features, out_features, bias=bias)
         self.slice_dim = slice_dim
+        self.mode = mode
 
     def forward(self, input):
         if self.slice_dim is not None:
-            weight = self.weight[: self.slice_dim]
-            bias = self.bias[: self.slice_dim] if self.bias is not None else None
+            if self.mode == 'row':
+                weight = self.weight[: self.slice_dim]
+                bias = self.bias[: self.slice_dim] if self.bias is not None else None
+            else:
+                weight = self.weight[:, : self.slice_dim]
+                bias = self.bias
         else:
             weight = self.weight
             bias = self.bias
@@ -38,8 +43,8 @@ class MatryoshkaLayer(nn.Module):
     def __init__(self, dim, hidden_dim, dropout=0.0, m=None):
         super().__init__()
         self.m = m if m is not None else hidden_dim
-        self.linear1 = SlicedLinear(dim, hidden_dim, bias=True, slice_dim=m)
-        self.linear2 = SlicedLinear(hidden_dim, dim, bias=True, slice_dim=m)
+        self.linear1 = SlicedLinear(dim, hidden_dim, bias=True, slice_dim=m, mode='column')
+        self.linear2 = SlicedLinear(hidden_dim, dim, bias=True, slice_dim=m, mode='row')
         self.gelu = nn.GELU()
         self.dropout = nn.Dropout(dropout)
 
