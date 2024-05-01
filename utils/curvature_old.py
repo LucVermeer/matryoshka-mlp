@@ -93,6 +93,109 @@ class Curvature:
         self.curvature = {}
 
 
+class Identity(Curvature):
+    def __init__(self, model):
+        super(Identity, self).__init__(model)
+
+    def __getitem__(self, mod):
+        num_in_features = (mod.weight.shape[1] + 1) if mod.bias is not None else mod.weight.shape[1]
+        num_out_features = mod.weight.shape[0]
+
+        return {"A_mat_0": torch.eye(num_in_features), "G_mat_0": torch.eye(num_out_features)}
+
+
+class Activations(Curvature):
+    def __init__(self, model, train_dataloader, nsamples=128, dev="cuda", curvature_dev=None):
+        super(Activations, self).__init__(model)
+
+        model.eval()
+
+        # set up hooks
+        curvature = {}
+
+        if isinstance(model, OPTForCausalLM):
+            layers = model.model.decoder.layers
+        elif isinstance(model, LlamaForCausalLM):
+            layers = model.model.layers
+        else:
+            raise NotImplementedError(f"Unknown model type: ", type(model))
+
+        def hook_fn_forward(module, inps, out):
+            if module in self.to_hook:
+                assert len(inps) == 1, f"Length of inputs is {len(inps)}, but should be 1"
+                for inp in inps:
+                    inp = inp.detach().view(-1, inp.shape[-1])
+                    seqlen = inp.shape[0]
+
+                    dtype, device = inp.dtype, inp.device
+
+                    if curvature_dev is None:
+                        curvature[module]["A_mat_0"] = curvature[module]["A_mat_0"].to(device)
+                        curvature[module]["G_mat_0"] = curvature[module]["G_mat_0"].to(device)
+
+                    if module.bias is not None:
+                        inp_bias = torch.zeros(
+                            (inp.shape[0], inp.shape[1] + 1), dtype=dtype, device=device
+                        )
+                        inp_bias[:, :-1] = inp
+                        inp_bias[:, -1] = 1.0
+
+                        N_sqrt = math.sqrt(seqlen * nsamples)
+                        curvature[module]["A_mat_0"].copy_(
+                            torch.einsum("bi,bj->ij", inp_bias / N_sqrt, inp_bias / N_sqrt)
+                        )
+                    else:
+                        N_sqrt = math.sqrt(seqlen * nsamples)
+                        curvature[module]["A_mat_0"].copy_(
+                            torch.einsum("bi,bj->ij", inp / N_sqrt, inp / N_sqrt)
+                        )
+            del inps
+            del out
+
+            return None
+
+        for param in model.parameters():
+            param.requires_grad = False
+
+        hooks = []
+        for mod in self.to_hook:
+            mod_out_features = mod.out_features
+            mod_in_features = mod.in_features + (1 if mod.bias is not None else 0)
+
+            curvature[mod] = {
+                "A_mat_0": torch.zeros((mod_in_features, mod_in_features), device=curvature_dev),
+                "G_mat_0": torch.eye(mod_out_features, device=curvature_dev),
+            }
+
+            for name, param in mod.named_parameters():
+                param.requires_grad = True
+
+        for mod in self.to_hook:
+            h = mod.register_forward_hook(hook_fn_forward)
+            hooks.append(h)
+
+        print(
+            f"Passing {len(train_dataloader)} batches of data through model to estimate loss landscape (using activations only)."
+        )
+        with torch.no_grad():
+            for i, batch in enumerate(train_dataloader):
+                if i % 10 == 0:
+                    print(f"Pass {i+1}/{len(train_dataloader)}")
+
+                if len(batch.return_tensors[0]) == 2:
+                    batch = torch.tensor(batch.return_tensors[0][0]).to(dev)
+                elif len(batch.return_tensors[0]) > 2:
+                    batch = torch.tensor([batch.return_tensors[0]]).to(dev)
+                else:
+                    raise ValueError(f"Something went wrong parsing the input batch shape")
+
+                out = model(batch)
+
+        print("Done estimating loss landscape curvature.")
+        self.curvature = curvature
+
+        del train_dataloader
+
 
 class KFAC(Curvature):
     def __init__(
