@@ -15,4 +15,4 @@ module load Anaconda3/2022.05
 cd $HOME/matryoshka-thesis
 source activate vit_env
 
-srun python -m utils.weight_reorder
+srun python -m utils.weight_reorder --kfac

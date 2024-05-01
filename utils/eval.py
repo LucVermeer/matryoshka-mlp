@@ -55,11 +55,15 @@ def main():
 
     m_lists = [
         [3072] * NUM_LAYERS,
+        # [3072] * (NUM_LAYERS - 1) + [3070]
         [3000] * NUM_LAYERS,
         [1536] * NUM_LAYERS,
-        [768] * NUM_LAYERS,
+        # [768] * NUM_LAYERS,
+        # [10] * NUM_LAYERS,
     ]
-
+    if argparser.parse_args().kfac:
+        loss_type = "kfac"
+    print(f"Evaluating for loss_type: {loss_type}")
     for m_list in m_lists:
         model = VisionTransformer(
             image_size=IMAGE_SIZE,
@@ -73,10 +77,34 @@ def main():
             m_list=m_list,
         ).to(device)
 
-        if argparser.parse_args().kfac:
-            loss_type = "kfac"
 
         model.load_state_dict(torch.load(f"weights/vit_b_16_reordered_{loss_type}.pth"))
+
+        start = time.time()
+        accuracy = evaluate_model(model, test_loader, device)
+        end = time.time()
+
+        print(f"last layer hdim ={m_list[-1]}: Accuracy = {accuracy}%")
+        print(f"last layer hdim ={m_list[-1]}: Time = {end - start}")
+    
+
+    
+    print(f"Evaluating without reordering")
+    for m_list in m_lists:
+        model = VisionTransformer(
+            image_size=IMAGE_SIZE,
+            patch_size=16,
+            hidden_dim=768,
+            num_heads=12,
+            num_layers=NUM_LAYERS,
+            mlp_dim=3072,
+            num_classes=1000,
+            dropout=0.0,
+            m_list=m_list,
+        ).to(device)
+
+
+        model.load_state_dict(torch.load(f"weights/vit_b_16_mat.pth"))
 
         start = time.time()
         accuracy = evaluate_model(model, test_loader, device)
