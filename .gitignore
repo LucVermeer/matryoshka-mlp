@@ -4,4 +4,4 @@ weights/
 **.out
 binaries/
 losses/
-vit-surgeon/
+vit_surgeon/
