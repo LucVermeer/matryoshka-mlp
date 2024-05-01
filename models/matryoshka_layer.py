@@ -27,11 +27,11 @@ class SlicedLinear(nn.Linear):
     def forward(self, input):
         if self.slice_dim is not None:
             if self.mode == 'row':
-                weight = self.weight[: self.slice_dim]
-                bias = self.bias[: self.slice_dim] if self.bias is not None else None
-            else:
                 weight = self.weight[:, : self.slice_dim]
                 bias = self.bias
+            else:
+                weight = self.weight[: self.slice_dim]
+                bias = self.bias[: self.slice_dim] if self.bias is not None else None
         else:
             weight = self.weight
             bias = self.bias

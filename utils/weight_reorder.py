@@ -10,7 +10,7 @@ def permute_weights_based_on_loss(loss_type, model):
         joint_losses = loss_dict[f"FF_{layer}"]['joint']
         
         # Calculate the mean losses and get indices for sorting
-        _, permutation = torch.sort(joint_losses)
+        _, permutation = torch.sort(joint_losses, descending=True)
         encoder_layer = model.encoder.layers[layer]
 
         # Permute the weights and biases for linear1
