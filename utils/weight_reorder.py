@@ -1,17 +1,16 @@
 import torch
 import os
 from models.vit_b_16 import VisionTransformer
+import argparse
 
-def permute_weights_based_on_loss(losses_folder, model):
-    loss_dict = torch.load(f"losses{losses_folder}/losses.pth")
+def permute_weights_based_on_loss(loss_type, model):
+    loss_dict = torch.load(f"losses/losses_{loss_type}.pth")
     for layer in range(12): 
         print(f"Processing layer {layer}")
         joint_losses = loss_dict[f"FF_{layer}"]['joint']
         
         # Calculate the mean losses and get indices for sorting
         _, permutation = torch.sort(joint_losses)
-        
-        
         encoder_layer = model.encoder.layers[layer]
 
         # Permute the weights and biases for linear1
@@ -21,12 +20,15 @@ def permute_weights_based_on_loss(losses_folder, model):
         encoder_layer.mlp.linear1.weight.data = linear1_weight[permutation, :]
         encoder_layer.mlp.linear1.bias.data = linear1_bias[permutation]
 
-
         linear2_weight = encoder_layer.mlp.linear2.weight.data
         encoder_layer.mlp.linear2.weight.data = linear2_weight[:, permutation]
 
     return model
 
+# add --kfac as argument
+argparser = argparse.ArgumentParser()
+argparser.add_argument("--kfac", action="store_true")
+args = argparser.parse_args()
 
 if __name__ == "__main__":
     model = VisionTransformer(
@@ -34,11 +36,11 @@ if __name__ == "__main__":
         num_heads=12, num_layers=12, mlp_dim=3072,
         num_classes=1000, dropout=0.0
     )
-
+    
     model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
 
-    
-    losses_folder = "/kfac"
-    reordered_model = permute_weights_based_on_loss(losses_folder, model)
+    if args.kfac:
+        loss_type = "kfac"
+    reordered_model = permute_weights_based_on_loss(loss_type, model)
     # Save the reordered weights
     torch.save(reordered_model.state_dict(), "weights/vit_b_16_reordered_kfac.pth")
