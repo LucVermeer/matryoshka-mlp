@@ -3,20 +3,10 @@ import os
 from models.vit_b_16 import VisionTransformer
 
 def permute_weights_based_on_loss(losses_folder, model):
+    loss_dict = torch.load(f"losses{losses_folder}/losses.pth")
     for layer in range(12): 
         print(f"Processing layer {layer}")
-        # Load the loss files for the current layer
-        row_loss_file = f"losses{losses_folder}/row_loss_layer_{layer}.pt"
-        column_loss_file = f"losses{losses_folder}/column_loss_layer_{layer}.pt"
-        
-        # Load the losses
-        row_losses = torch.load(row_loss_file)
-        column_losses = torch.load(column_loss_file)
-
-        row_losses = torch.mean(row_losses, dim=1)
-        column_losses = torch.mean(column_losses, dim=1)
-
-        joint_losses = row_losses + column_losses
+        joint_losses = loss_dict[f"FF_{layer}"]['joint']
         
         # Calculate the mean losses and get indices for sorting
         _, permutation = torch.sort(joint_losses)
