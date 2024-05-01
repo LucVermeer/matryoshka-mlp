@@ -6,6 +6,7 @@ from PIL import Image
 import os
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from transformers import DefaultDataCollator
 
 
 
@@ -33,9 +34,9 @@ class DummyDataset(Dataset):
         return image, label
 
 
-def load_dummy_data(image_size, num_classes, subset_percent=0.001, batch_size=1):
+def load_dummy_data(image_size, num_classes, subset_percent=0.01, batch_size=1):
     # Define the size of the dummy dataset
-    dummy_dataset_size = 1000  # You can adjust this number as needed
+    dummy_dataset_size = 500
 
     # Calculate subset size
     subset_size = int(dummy_dataset_size * subset_percent)
@@ -88,7 +89,7 @@ class CustomImageNetDataset(torch.utils.data.Dataset):
         return img, label
 
 
-def load_data(image_size, classes_file, subset_percent=0.1):
+def load_data(image_size, classes_file, subset_percent=0.1, batch_size=64):
     transform = transforms.Compose(
         [
             transforms.Resize((image_size, image_size)),
@@ -103,6 +104,6 @@ def load_data(image_size, classes_file, subset_percent=0.1):
 
     subset_dataset = torch.utils.data.Subset(full_dataset, subset_indices)
     test_loader = torch.utils.data.DataLoader(
-        subset_dataset, batch_size=64, shuffle=False
+        subset_dataset, batch_size=batch_size, shuffle=False
     )
     return test_loader

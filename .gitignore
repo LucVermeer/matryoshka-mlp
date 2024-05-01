@@ -2,3 +2,6 @@
 # Ignore weights
 weights/
 **.out
+binaries/
+losses/
+vit_surgeon/
