@@ -25,7 +25,6 @@ def permute_weights_based_on_loss(loss_type, model):
 
     return model
 
-# add --kfac as argument
 argparser = argparse.ArgumentParser()
 argparser.add_argument("--kfac", action="store_true")
 args = argparser.parse_args()
