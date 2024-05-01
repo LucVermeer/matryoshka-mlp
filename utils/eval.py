@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import time
 from utils.data import load_dummy_data, load_data
+import argparse
 
 DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/val"
 LABEL_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Annotations/CLS-LOC/val"
@@ -45,6 +46,8 @@ def evaluate_model(model, test_loader, device):
     top5_accuracy = 100 * correct_top5 / total
     return top1_accuracy, top5_accuracy
 
+argparser = argparse.ArgumentParser()
+argparser.add_argument("--kfac", action="store_true", help="Use KFAC loss")
 
 def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -52,9 +55,9 @@ def main():
 
     m_lists = [
         [3072] * NUM_LAYERS,
+        [3000] * NUM_LAYERS,
         [1536] * NUM_LAYERS,
         [768] * NUM_LAYERS,
-        [384] * NUM_LAYERS,
     ]
 
     for m_list in m_lists:
@@ -70,7 +73,10 @@ def main():
             m_list=m_list,
         ).to(device)
 
-        model.load_state_dict(torch.load("weights/vit_b_16_mat_reordered.pth"))
+        if argparser.parse_args().kfac:
+            loss_type = "kfac"
+
+        model.load_state_dict(torch.load(f"weights/vit_b_16_reordered_{loss_type}.pth"))
 
         start = time.time()
         accuracy = evaluate_model(model, test_loader, device)
