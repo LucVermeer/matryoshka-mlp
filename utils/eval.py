@@ -51,7 +51,7 @@ argparser.add_argument("--kfac", action="store_true", help="Use KFAC loss")
 
 def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE)
+    test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, mode='val')
 
     m_lists = [
         [3072] * NUM_LAYERS,
@@ -86,32 +86,12 @@ def main():
 
         print(f"last layer hdim ={m_list[-1]}: Accuracy = {accuracy}%")
         print(f"last layer hdim ={m_list[-1]}: Time = {end - start}")
-    
-
-    
-    print(f"Evaluating without reordering")
-    for m_list in m_lists:
-        model = VisionTransformer(
-            image_size=IMAGE_SIZE,
-            patch_size=16,
-            hidden_dim=768,
-            num_heads=12,
-            num_layers=NUM_LAYERS,
-            mlp_dim=3072,
-            num_classes=1000,
-            dropout=0.0,
-            m_list=m_list,
-        ).to(device)
-
 
         model.load_state_dict(torch.load(f"weights/vit_b_16_mat.pth"))
 
         start = time.time()
         accuracy = evaluate_model(model, test_loader, device)
         end = time.time()
-
-        print(f"last layer hdim ={m_list[-1]}: Accuracy = {accuracy}%")
-        print(f"last layer hdim ={m_list[-1]}: Time = {end - start}")
 
 
 if __name__ == "__main__":
