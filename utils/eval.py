@@ -56,8 +56,8 @@ def main():
     m_lists = [
         [3072] * NUM_LAYERS,
         # [3072] * (NUM_LAYERS - 1) + [3070]
-        [3000] * NUM_LAYERS,
-        [1536] * NUM_LAYERS,
+        [int(3072*0.9)] * NUM_LAYERS,
+        [945, 2492, 2632, 2821, 2937, 3068, 3066, 3031, 2971, 3072, 3070, 3072]
         # [768] * NUM_LAYERS,
         # [10] * NUM_LAYERS,
     ]
