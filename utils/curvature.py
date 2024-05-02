@@ -741,11 +741,10 @@ class KFAC(Curvature):
 if __name__ == '__main__':
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = init_vit_model()
-    # curv = Curvature(model)
     
-    train_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, subset_percent=0.1, batch_size=BATCH_SIZE, batches=40, mode='train')
-    # train_loader = load_dummy_data(IMAGE_SIZE, num_classes=1000, batch_size=16)
-    kfac = KFAC(model, train_loader, fisher_samples=0, krank=1, use_iad=True)
-    # Save kfac
-    torch.save(kfac, "binaries/curvature_train.pth")
-    print("Curvature saved")
+    train_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, batch_size=BATCH_SIZE, batches=20, mode='train')
+    # kfac = KFAC(model, train_loader, fisher_samples=0, krank=1, use_iad=True)
+
+    # # Save kfac
+    # torch.save(kfac, "binaries/curvature_train.pth")
+    # print("Curvature saved")
