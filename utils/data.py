@@ -93,7 +93,7 @@ class CustomImageNetDataset(torch.utils.data.Dataset):
 
 
 def load_data(image_size, classes_file, subset_percent=0.1, batch_size=64, batches=None, mode=None):
-    assert mode in ['train', 'val'], f"Mode should either be 'train' or 'val', got {mode}"
+    assert mode in ['train', 'val', 'test'], f"Mode should either be 'train', 'val' or 'test, got {mode}"
     transform = transforms.Compose(
         [
             transforms.Resize((image_size, image_size)),
