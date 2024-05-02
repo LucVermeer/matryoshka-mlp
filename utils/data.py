@@ -10,8 +10,8 @@ from transformers import DefaultDataCollator
 
 
 
-DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/val"
-LABEL_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Annotations/CLS-LOC/val"
+DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/"
+LABEL_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Annotations/CLS-LOC/"
 NUM_LAYERS = 12
 IMAGE_SIZE = 224
 CLASSES_FILE = "/scratch-nvme/ml-datasets/imagenet/LOC_synset_mapping.txt"
@@ -34,12 +34,15 @@ class DummyDataset(Dataset):
         return image, label
 
 
-def load_dummy_data(image_size, num_classes, subset_percent=0.01, batch_size=1):
+def load_dummy_data(image_size, num_classes, subset_percent=0.01, batch_size=1, batches=None):
     # Define the size of the dummy dataset
     dummy_dataset_size = 500
 
     # Calculate subset size
     subset_size = int(dummy_dataset_size * subset_percent)
+
+    if batches:
+        subset_size = batches * batch_size
 
     # Create a dummy dataset
     dummy_dataset = DummyDataset(subset_size, image_size, num_classes)
@@ -89,7 +92,8 @@ class CustomImageNetDataset(torch.utils.data.Dataset):
         return img, label
 
 
-def load_data(image_size, classes_file, subset_percent=0.1, batch_size=64):
+def load_data(image_size, classes_file, subset_percent=0.1, batch_size=64, batches=None, mode=None):
+    assert mode in ['train', 'val'], f"Mode should either be 'train' or 'val', got {mode}"
     transform = transforms.Compose(
         [
             transforms.Resize((image_size, image_size)),
@@ -97,9 +101,11 @@ def load_data(image_size, classes_file, subset_percent=0.1, batch_size=64):
         ]
     )
 
-    full_dataset = CustomImageNetDataset(DATA_PATH, LABEL_PATH, classes_file, transform)
-
-    subset_size = int(len(full_dataset) * subset_percent)
+    full_dataset = CustomImageNetDataset(DATA_PATH + mode, LABEL_PATH + mode, classes_file, transform)
+    if batches:
+        subset_size = batches * batch_size
+    else:
+        subset_size = int(len(full_dataset) * subset_percent)
     subset_indices = random.sample(range(len(full_dataset)), subset_size)
 
     subset_dataset = torch.utils.data.Subset(full_dataset, subset_indices)
