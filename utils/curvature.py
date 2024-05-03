@@ -16,11 +16,9 @@ from utils.data import load_dummy_data, load_data
 import argparse
 
 # Constants
-DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/val"
-LABEL_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Annotations/CLS-LOC/val"
 NUM_LAYERS = 12
 IMAGE_SIZE = 224
-CLASSES_FILE = "/scratch-nvme/ml-datasets/imagenet/LOC_synset_mapping.txt"
+
 BATCH_SIZE = 128
 
 
@@ -586,29 +584,6 @@ class KFAC(Curvature):
                     
                     L = loss(out, targets)
 
-
-
-                    # if fisher_samples > 0:
-                    #     sample_ys = torch.multinomial(
-                    #         torch.nn.functional.softmax(
-                    #             logits[:, :-1, :].view(-1, logits.size(-1)).cpu().data, dim=1
-                    #         ),
-                    #         fisher_samples,
-                    #     ).to(dev)
-
-                    #     L = torch.mean(
-                    #         torch.stack(
-                    #             [
-                    #                 loss(logits[:, :-1, :].view(-1, logits.size(-1)), sample_y)
-                    #                 for sample_y in sample_ys.T
-                    #             ],
-                    #             0,
-                    #         ),
-                    #         0,
-                    #     )
-                    # else:
-                    #     L = loss(logits[:, :-1, :].view(-1, logits.size(-1)), batch[:, 1:].view(-1))
-
                     L.backward()
 
                     losses += L.item()
@@ -731,8 +706,6 @@ class KFAC(Curvature):
             del reuse
             gc.collect()
 
-        print(f"Backward perplexity: ", math.exp(losses))
-
         del curv_buffer
 
         print("Done estimating loss landscape curvature.")
@@ -742,9 +715,9 @@ if __name__ == '__main__':
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = init_vit_model()
     
-    train_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, batch_size=BATCH_SIZE, batches=20, mode='train')
-    # kfac = KFAC(model, train_loader, fisher_samples=0, krank=1, use_iad=True)
+    train_loader = load_data(IMAGE_SIZE, batch_size=BATCH_SIZE, batches=40, mode='train')
+    kfac = KFAC(model, train_loader, fisher_samples=0, krank=1, use_iad=True)
 
     # # Save kfac
-    # torch.save(kfac, "binaries/curvature_train.pth")
-    # print("Curvature saved")
+    torch.save(kfac, "binaries/curvature_train.pth")
+    print("Curvature saved")

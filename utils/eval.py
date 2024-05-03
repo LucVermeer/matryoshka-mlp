@@ -51,7 +51,7 @@ argparser.add_argument("--kfac", action="store_true", help="Use KFAC loss")
 
 def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, mode='test')
+    test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, mode='val')
 
     m_lists = [
         [3072] * NUM_LAYERS,
