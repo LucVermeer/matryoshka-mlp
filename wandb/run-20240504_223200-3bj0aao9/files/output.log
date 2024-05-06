@@ -1,5 +1,0 @@
-Using 50000 images for val mode
-Evaluating for loss_type: kfac
-/home/scur1952/.conda/envs/vit_env/lib/python3.11/site-packages/torch/nn/modules/conv.py:456: UserWarning: Applied workaround for CuDNN issue, install nvrtc.so (Triggered internally at /opt/conda/conda-bld/pytorch_1695392026823/work/aten/src/ATen/native/cudnn/Conv_v8.cpp:80.)
-  return F.conv2d(input, weight, bias, self.stride,
-last layer hdim =3072: Accuracy = (76.068, 91.522)%
