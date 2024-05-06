@@ -5,3 +5,4 @@ weights/
 binaries/
 vit_surgeon/
 utils/secrets.py
+wandb/
