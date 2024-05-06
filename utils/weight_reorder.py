@@ -4,7 +4,7 @@ from models.vit_b_16 import VisionTransformer
 import argparse
 
 def permute_weights_based_on_loss(loss_type, model):
-    loss_dict = torch.load(f"losses/losses_{loss_type}.pth")
+    loss_dict = torch.load(f"losses/losses_{loss_type}_train.pth")
     for layer in range(12): 
         # print(f"Processing layer {layer}")
         joint_losses = loss_dict[f"FF_{layer}"]['joint']

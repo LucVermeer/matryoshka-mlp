@@ -92,17 +92,20 @@ class CustomImageNetDataset(torch.utils.data.Dataset):
         relative_img_path = self.data[idx]
         img_path = os.path.join(self.data_path, relative_img_path)
         img = Image.open(img_path).convert("RGB")
-
-        # Simplify XML path handling assuming consistent directory structure
-        xml_filename = relative_img_path.replace(".JPEG", ".xml")
-        class_folder = os.path.dirname(relative_img_path)  # Get the class folder part of path
-        # xml_path = os.path.join(self.label_path, xml_filename)
         
-        # label_wordnet_id = parse_xml_label(xml_path)
-        label = self.label_mapping[class_folder]
+        if self.mode == 'train':
+            class_folder = os.path.dirname(relative_img_path)
+            label = self.label_mapping[class_folder]
+
+        else:
+            xml_path = os.path.join(self.label_path, relative_img_path.replace(".JPEG", ".xml"))
+            label_wordnet_id = parse_xml_label(xml_path)
+            label = self.label_mapping[label_wordnet_id]
 
         if self.transform:
             img = self.transform(img)
+
+            
 
         return img, label
 

@@ -1,0 +1,30 @@
+2024-05-04 22:26:57,513 INFO    MainThread:489082 [wandb_setup.py:_flush():76] Current SDK version is 0.16.6
+2024-05-04 22:26:57,513 INFO    MainThread:489082 [wandb_setup.py:_flush():76] Configure stats pid to 489082
+2024-05-04 22:26:57,513 INFO    MainThread:489082 [wandb_setup.py:_flush():76] Loading settings from /home/scur1952/.config/wandb/settings
+2024-05-04 22:26:57,513 INFO    MainThread:489082 [wandb_setup.py:_flush():76] Loading settings from /gpfs/home6/scur1952/matryoshka-thesis/wandb/settings
+2024-05-04 22:26:57,513 INFO    MainThread:489082 [wandb_setup.py:_flush():76] Loading settings from environment variables: {}
+2024-05-04 22:26:57,513 WARNING MainThread:489082 [wandb_setup.py:_flush():76] Could not find program at -m utils.eval
+2024-05-04 22:26:57,513 INFO    MainThread:489082 [wandb_setup.py:_flush():76] Inferring run settings from compute environment: {'program_relpath': None, 'program': '-m utils.eval'}
+2024-05-04 22:26:57,513 INFO    MainThread:489082 [wandb_setup.py:_flush():76] Applying login settings: {'api_key': '***REDACTED***'}
+2024-05-04 22:26:57,513 INFO    MainThread:489082 [wandb_setup.py:_flush():76] Applying login settings: {'api_key': '***REDACTED***'}
+2024-05-04 22:26:57,513 INFO    MainThread:489082 [wandb_setup.py:_flush():76] Applying login settings: {}
+2024-05-04 22:26:57,513 INFO    MainThread:489082 [wandb_init.py:_log_setup():521] Logging user logs to /gpfs/home6/scur1952/matryoshka-thesis/wandb/run-20240504_222657-4mn0hu8a/logs/debug.log
+2024-05-04 22:26:57,514 INFO    MainThread:489082 [wandb_init.py:_log_setup():522] Logging internal logs to /gpfs/home6/scur1952/matryoshka-thesis/wandb/run-20240504_222657-4mn0hu8a/logs/debug-internal.log
+2024-05-04 22:26:57,514 INFO    MainThread:489082 [wandb_init.py:init():561] calling init triggers
+2024-05-04 22:26:57,514 INFO    MainThread:489082 [wandb_init.py:init():568] wandb.init called with sweep_config: {}
+config: {'pruning_rates': 0.02, 'architecture': 'CNN', 'dataset': 'CIFAR-100', 'epochs': 10}
+2024-05-04 22:26:57,514 INFO    MainThread:489082 [wandb_init.py:init():611] starting backend
+2024-05-04 22:26:57,514 INFO    MainThread:489082 [wandb_init.py:init():615] setting up manager
+2024-05-04 22:26:57,515 INFO    MainThread:489082 [backend.py:_multiprocessing_setup():105] multiprocessing start_methods=fork,spawn,forkserver, using: spawn
+2024-05-04 22:26:57,515 INFO    MainThread:489082 [wandb_init.py:init():623] backend started and connected
+2024-05-04 22:26:57,517 INFO    MainThread:489082 [wandb_init.py:init():715] updated telemetry
+2024-05-04 22:26:57,521 INFO    MainThread:489082 [wandb_init.py:init():748] communicating run to backend with 90.0 second timeout
+2024-05-04 22:26:57,826 INFO    MainThread:489082 [wandb_run.py:_on_init():2357] communicating current version
+2024-05-04 22:26:57,856 INFO    MainThread:489082 [wandb_run.py:_on_init():2366] got version response 
+2024-05-04 22:26:57,856 INFO    MainThread:489082 [wandb_init.py:init():799] starting run threads in backend
+2024-05-04 22:27:01,594 INFO    MainThread:489082 [wandb_run.py:_console_start():2335] atexit reg
+2024-05-04 22:27:01,594 INFO    MainThread:489082 [wandb_run.py:_redirect():2190] redirect: wrap_raw
+2024-05-04 22:27:01,595 INFO    MainThread:489082 [wandb_run.py:_redirect():2255] Wrapping output streams.
+2024-05-04 22:27:01,595 INFO    MainThread:489082 [wandb_run.py:_redirect():2280] Redirects installed.
+2024-05-04 22:27:01,595 INFO    MainThread:489082 [wandb_init.py:init():842] run started, returning control to user process
+2024-05-04 22:27:22,666 WARNING MsgRouterThr:489082 [router.py:message_loop():77] message_loop has been closed
