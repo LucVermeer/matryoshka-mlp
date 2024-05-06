@@ -4,3 +4,4 @@ weights/
 **.out
 binaries/
 vit_surgeon/
+utils/secrets.py

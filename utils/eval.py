@@ -12,12 +12,11 @@ from pathlib import Path
 import time
 from utils.data import load_dummy_data, load_data
 import argparse
+import wandb
+from utils.secrets import WANDB_KEY
 
-DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/val"
-LABEL_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Annotations/CLS-LOC/val"
 NUM_LAYERS = 12
 IMAGE_SIZE = 224
-CLASSES_FILE = "/scratch-nvme/ml-datasets/imagenet/LOC_synset_mapping.txt"
 
 # Init logging
 import logging
@@ -46,52 +45,69 @@ def evaluate_model(model, test_loader, device):
     top5_accuracy = 100 * correct_top5 / total
     return top1_accuracy, top5_accuracy
 
+def get_embedding_dimension_per_layer(pruning_rate, loss_dict):
+    all_losses = []
+    for layer, data in loss_dict.items():
+        for loss in data["joint"]:
+            all_losses.append((loss, layer))
+
+    all_losses.sort()
+
+    percentile_index = int(len(all_losses) * (1 - pruning_rate))
+    cutoff_loss = all_losses[percentile_index][0]
+
+    neurons_to_prune_per_layer = {}
+    for layer, data in loss_dict.items():
+        neurons_to_prune_per_layer[layer] = sum(1 for loss in data["joint"] if loss < cutoff_loss)
+
+    return neurons_to_prune_per_layer.values()
+
 argparser = argparse.ArgumentParser()
 argparser.add_argument("--kfac", action="store_true", help="Use KFAC loss")
 
 def main():
+    wandb.login(key=WANDB_KEY)   
+    wandb.init(project="thesis", config={
+        "pruning_rates": [0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
+        "architecture": "ViT",
+        "dataset": "ImageNet1K",
+    })
+
+    loss_dict = torch.load("loss_dict.pth")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE, mode='val')
+    test_loader = load_data(IMAGE_SIZE, mode='val')
+    loss_type = "kfac" if argparser.parse_args().kfac else "default"
 
-    m_lists = [
-        [3072] * NUM_LAYERS,
-        # [3072] * (NUM_LAYERS - 1) + [3070]
-        [int(3072*0.9)] * NUM_LAYERS,
-        [2265, 2468, 2586, 2712, 2875, 2860, 2879, 2853, 2860, 2894, 2958, 2967]
-        # [768] * NUM_LAYERS,
-        # [10] * NUM_LAYERS,
-    ]
-    if argparser.parse_args().kfac:
-        loss_type = "kfac"
-    print(f"Evaluating for loss_type: {loss_type}")
-    for m_list in m_lists:
-        model = VisionTransformer(
-            image_size=IMAGE_SIZE,
-            patch_size=16,
-            hidden_dim=768,
-            num_heads=12,
-            num_layers=NUM_LAYERS,
-            mlp_dim=3072,
-            num_classes=1000,
-            dropout=0.0,
-            m_list=m_list,
-        ).to(device)
+    for pruning_rate in wandb.config.pruning_rates:
+        print(f"Pruning rate: {pruning_rate}")
+        # Uniform pruning across all layers
+        m_list_uniform = [int(3072 * (1 - pruning_rate))] * NUM_LAYERS
+        # Layer-specific pruning
+        m_list_specific = get_embedding_dimension_per_layer(pruning_rate, loss_dict)
 
+        for m_list, strategy in zip([m_list_uniform, m_list_specific], ['uniform', 'specific']):
+            model = VisionTransformer(
+                image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
+                num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
+                num_classes=1000, dropout=0.0, m_list=m_list
+            ).to(device)
 
-        model.load_state_dict(torch.load(f"weights/vit_b_16_reordered_{loss_type}.pth"))
+            model.load_state_dict(torch.load(f"weights/vit_b_16_reordered_{loss_type}_train.pth"))
+            start_time = time.time()
+            top1_accuracy, top5_accuracy = evaluate_model(model, test_loader, device)
+            end_time = time.time()
 
-        start = time.time()
-        accuracy = evaluate_model(model, test_loader, device)
-        end = time.time()
+            # Log results to wandb
+            wandb.log({
+                'pruning_rate': pruning_rate,
+                'strategy': strategy,
+                'top1_accuracy': top1_accuracy,
+                'top5_accuracy': top5_accuracy,
+                'evaluation_time': end_time - start_time
+            })
 
-        print(f"last layer hdim ={m_list[-1]}: Accuracy = {accuracy}%")
-        print(f"last layer hdim ={m_list[-1]}: Time = {end - start}")
+            print(f"Pruning strategy {strategy}, Rate {pruning_rate}: Top1 {top1_accuracy}%, Top5 {top5_accuracy}%, Time {end_time - start_time}s")
 
-        model.load_state_dict(torch.load(f"weights/vit_b_16_mat.pth"))
-
-        start = time.time()
-        accuracy = evaluate_model(model, test_loader, device)
-        end = time.time()
 
 
 if __name__ == "__main__":
