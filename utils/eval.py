@@ -60,7 +60,7 @@ def get_embedding_dimension_per_layer(pruning_rate, loss_dict):
     for layer, data in loss_dict.items():
         neurons_to_prune_per_layer[layer] = sum(1 for loss in data["joint"] if loss < cutoff_loss)
 
-    return neurons_to_prune_per_layer.values()
+    return list(neurons_to_prune_per_layer.values())
 
 argparser = argparse.ArgumentParser()
 argparser.add_argument("--kfac", action="store_true", help="Use KFAC loss")
@@ -73,9 +73,9 @@ def main():
         "dataset": "ImageNet1K",
     })
 
-    loss_dict = torch.load("loss_dict.pth")
+    loss_dict = torch.load("losses/losses_kfac_train.pth")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    test_loader = load_data(IMAGE_SIZE, mode='val')
+    test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.1)
     loss_type = "kfac" if argparser.parse_args().kfac else "default"
 
     for pruning_rate in wandb.config.pruning_rates:
