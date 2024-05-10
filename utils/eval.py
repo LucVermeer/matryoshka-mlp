@@ -51,7 +51,7 @@ def get_embedding_dimension_per_layer(pruning_rate, loss_dict):
         for loss in data["joint"]:
             all_losses.append((loss, layer))
 
-    all_losses.sort()
+    all_losses.sort(reverse=True)
 
     percentile_index = int(len(all_losses) * (1 - pruning_rate))
     cutoff_loss = all_losses[percentile_index][0]
