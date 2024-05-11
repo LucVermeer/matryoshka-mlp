@@ -3,12 +3,6 @@ import torch.nn as nn
 from torchvision import datasets, transforms
 from functools import partial
 from models.vit_b_16 import VisionTransformer
-from torchvision.models import vit_b_16, ViT_B_16_Weights
-import random
-import xml.etree.ElementTree as ET
-from PIL import Image
-import os
-from pathlib import Path
 import time
 from utils.data import load_dummy_data, load_data
 import argparse
@@ -58,7 +52,7 @@ def get_embedding_dimension_per_layer(pruning_rate, loss_dict):
 
     neurons_to_prune_per_layer = {}
     for layer, data in loss_dict.items():
-        neurons_to_prune_per_layer[layer] = sum(1 for loss in data["joint"] if loss < cutoff_loss)
+        neurons_to_prune_per_layer[layer] = sum(1 for loss in data["joint"] if loss > cutoff_loss)
 
     return list(neurons_to_prune_per_layer.values())
 
@@ -68,7 +62,7 @@ argparser.add_argument("--kfac", action="store_true", help="Use KFAC loss")
 def main():
     wandb.login(key=WANDB_KEY)   
     wandb.init(project="thesis", config={
-        "pruning_rates": [0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
+        "pruning_rates": [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
         "architecture": "ViT",
         "dataset": "ImageNet1K",
     })
