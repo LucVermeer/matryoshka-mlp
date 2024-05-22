@@ -69,7 +69,7 @@ def main():
 
     loss_dict = torch.load("losses/losses_kfac_train.pth")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.1)
+    test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2)
     loss_type = "kfac" if argparser.parse_args().kfac else "default"
 
     for pruning_rate in wandb.config.pruning_rates:
@@ -94,9 +94,9 @@ def main():
             # Log results to wandb
             wandb.log({
                 'pruning_rate': pruning_rate,
-                'strategy': strategy,
-                'top1_accuracy': top1_accuracy,
-                'top5_accuracy': top5_accuracy,
+                # 'strategy': strategy,
+                f'top1_accuracy_{strategy}': top1_accuracy,
+                f'top5_accuracy_{strategy}': top5_accuracy,
                 'evaluation_time': end_time - start_time
             })
 
