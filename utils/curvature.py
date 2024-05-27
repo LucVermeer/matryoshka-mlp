@@ -14,6 +14,7 @@ from transformers.models.opt.modeling_opt import OPTDecoderLayer
 from utils.kfac import init_vit_model
 from utils.data import load_dummy_data, load_data
 import argparse
+import time
 
 # Constants
 NUM_LAYERS = 12
@@ -714,10 +715,15 @@ class KFAC(Curvature):
 if __name__ == '__main__':
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = init_vit_model()
-    
-    train_loader = load_data(IMAGE_SIZE, batch_size=BATCH_SIZE, batches=40, mode='train')
-    kfac = KFAC(model, train_loader, fisher_samples=0, krank=1, use_iad=True)
 
-    # # Save kfac
-    torch.save(kfac, "binaries/curvature_train.pth")
-    print("Curvature saved")
+    for batch_size, total in [(1, 1), (10, 10), (100, 100), (100, 1000), (100, 10000)]:
+        
+        train_loader = load_data(IMAGE_SIZE, batch_size=batch_size, batches=total//batch_size, mode='train')
+        start_time = time.time()
+        kfac = KFAC(model, train_loader, fisher_samples=0, krank=1, use_iad=True)
+        end_time = time.time()
+
+         #Save kfac   
+        torch.save(kfac, f"binaries/curvature_train_{total}_samples.pth")
+        print(f"Curvature saved for {total} samples")
+        print(f"KFAC calculated in {end_time - start_time} seconds for {total} samples")
