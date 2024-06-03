@@ -9,8 +9,8 @@
 #SBATCH --output=slurm_output_%A.out
 
 module purge
-module load 2022
-module load Anaconda3/2022.05
+module load 2023
+module load Anaconda3/2023.07-2
 
 cd $HOME/matryoshka-thesis
 conda env create -f vit_env.yml
