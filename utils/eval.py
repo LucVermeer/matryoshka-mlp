@@ -8,12 +8,15 @@ from utils.data import load_dummy_data, load_data
 import argparse
 import wandb
 from utils.secrets import WANDB_KEY
+import pandas as pd
+import os
+import logging
 
 NUM_LAYERS = 12
 IMAGE_SIZE = 224
+MAX_HIDDEN_DIM = 3072
 
 # Init logging
-import logging
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
@@ -27,8 +30,6 @@ def evaluate_model(model, test_loader, device):
     total = 0
     with torch.no_grad():
         for images, labels in test_loader:
-            # log label
-            # print(f"Label: {labels}")
             images, labels = images.to(device), labels.to(device)
             outputs = model(images)
             _, top5_preds = torch.topk(outputs.data, k=5, dim=1)
@@ -48,7 +49,10 @@ def get_embedding_dimension_per_layer(pruning_rate, loss_dict):
     all_losses.sort(reverse=True)
 
     percentile_index = int(len(all_losses) * (1 - pruning_rate))
-    cutoff_loss = all_losses[percentile_index][0]
+    percentile_index = min(percentile_index, MAX_HIDDEN_DIM)
+    print(f"Percentile index: {percentile_index}")
+    cutoff_loss_tuple = all_losses[percentile_index]
+    cutoff_loss = cutoff_loss_tuple[0]
 
     neurons_to_prune_per_layer = {}
     for layer, data in loss_dict.items():
@@ -61,47 +65,73 @@ argparser.add_argument("--kfac", action="store_true", help="Use KFAC loss")
 
 def kfac_sample_count_experiment():
     wandb.login(key=WANDB_KEY)   
-    wandb.init(project="thesis", config={
-        "pruning_rates": [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
-        "architecture": "ViT",
-        "dataset": "ImageNet1K",
-    })
 
     loss_dict = torch.load("losses/losses_kfac_train.pth")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2)
     loss_type = "kfac" if argparser.parse_args().kfac else "default"
+    wandb.init(project="thesis", config={
+        "pruning_rates": [0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
+        "architecture": "ViT",
+        "dataset": "ImageNet1K",
+    })
+    
+    results_file = 'results/evaluation_results.csv'
+    if os.path.exists(results_file):
+        results_df = pd.read_csv(results_file)
+        last_run = results_df['run'].max()
+    else:
+        results_df = pd.DataFrame(columns=['run', 'pruning_rate', 'top1_accuracy', 'top5_accuracy', 'strategy', 'sample_size', 'evaluation_time'])
+        last_run = -1
+    
+    current_run = last_run + 1
 
-    for pruning_rate in wandb.config.pruning_rates:
-        print(f"Pruning rate: {pruning_rate}")
-        # Uniform pruning across all layers
-        m_list_uniform = [int(3072 * (1 - pruning_rate))] * NUM_LAYERS
-        # Layer-specific pruning
-        m_list_specific = get_embedding_dimension_per_layer(pruning_rate, loss_dict)
+    for sample_size in [1, 10, 100, 1000, 10000]:
+        for pruning_rate in wandb.config.pruning_rates:
+            print(f"Pruning rate: {pruning_rate}")
+            # Uniform pruning across all layers
+            m_list_uniform = [int(3072 * (1 - pruning_rate))] * NUM_LAYERS
+            # Layer-specific pruning
+            m_list_specific = get_embedding_dimension_per_layer(pruning_rate, loss_dict)
+            for m_list, strategy in zip([m_list_uniform, m_list_specific], ['uniform', 'specific']):
 
-        for m_list, strategy in zip([m_list_uniform, m_list_specific], ['uniform', 'specific']):
-            model = VisionTransformer(
-                image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
-                num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
-                num_classes=1000, dropout=0.0, m_list=m_list
-            ).to(device)
+                model = VisionTransformer(
+                    image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
+                    num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
+                    num_classes=1000, dropout=0.0, m_list=m_list
+                ).to(device)
 
-            model.load_state_dict(torch.load(f"weights/vit_b_16_reordered_{loss_type}_train.pth"))
-            start_time = time.time()
-            top1_accuracy, top5_accuracy = evaluate_model(model, test_loader, device)
-            end_time = time.time()
+                model.load_state_dict(
+                    torch.load(f"weights/vit_b_16_reordered_{loss_type}_{str(sample_size)}_samples.pth")
+                    )
+                start_time = time.time()
+                top1_accuracy, top5_accuracy = evaluate_model(model, test_loader, device)
+                end_time = time.time()
 
-            # Log results to wandb
-            wandb.log({
-                'pruning_rate': pruning_rate,
-                # 'strategy': strategy,
-                f'top1_accuracy_{strategy}': top1_accuracy,
-                f'top5_accuracy_{strategy}': top5_accuracy,
-                'evaluation_time': end_time - start_time
-            })
+                # # Log results to wandb
+                wandb.log({
+                    'pruning_rate': pruning_rate,
+                    f'top1_accuracy': top1_accuracy,
+                    f'top5_accuracy': top5_accuracy,
+                    'strategy': strategy,
+                    'sample_size': sample_size,
+                    'evaluation_time': end_time - start_time
+                })
+                                
+                new_results = pd.DataFrame({
+                    'run': [current_run],
+                    'pruning_rate': [pruning_rate],
+                    'top1_accuracy': [top1_accuracy],
+                    'top5_accuracy': [top5_accuracy],
+                    'strategy': [strategy],
+                    'sample_size': [sample_size],
+                    'evaluation_time': [end_time - start_time]
+                })
 
-            print(f"Pruning strategy {strategy}, Rate {pruning_rate}: Top1 {top1_accuracy}%, Top5 {top5_accuracy}%, Time {end_time - start_time}s")
+                results_df = pd.concat([new_results, results_df], ignore_index=True)
+                results_df.to_csv(results_file, index=False)
 
+                print(f"Sample size: {sample_size}, Pruning strategy {strategy}, Rate {pruning_rate}: Top1 {top1_accuracy}%, Top5 {top5_accuracy}%, Time {end_time - start_time}s")
 
 
 # def main():
