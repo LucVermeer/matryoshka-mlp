@@ -3,8 +3,7 @@ import os
 from models.vit_b_16 import VisionTransformer
 import argparse
 
-def permute_weights_based_on_loss(loss_type, model):
-    loss_dict = torch.load(f"losses/losses_{loss_type}_train.pth")
+def permute_weights_based_on_loss(loss_dict, model):
     for layer in range(12): 
         # print(f"Processing layer {layer}")
         joint_losses = loss_dict[f"FF_{layer}"]['joint']
@@ -41,6 +40,9 @@ if __name__ == "__main__":
     if args.kfac:
         loss_type = "kfac"
     print(f"Reordering weights based on {loss_type} losses")
-    reordered_model = permute_weights_based_on_loss(loss_type, model)
-    # Save the reordered weights
-    torch.save(reordered_model.state_dict(), f"weights/vit_b_16_reordered_{loss_type}.pth")
+
+    for samples in [1, 10, 100, 1000, 10000]:
+        loss_dict = torch.load(f"losses/{loss_type}_{str(samples)}_samples.pth")
+        reordered_model = permute_weights_based_on_loss(loss_dict, model)
+        # Save the reordered weights
+        torch.save(reordered_model.state_dict(), f"weights/vit_b_16_reordered_{loss_type}_{str(samples)}_samples.pth")
