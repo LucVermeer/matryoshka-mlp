@@ -59,7 +59,7 @@ def get_embedding_dimension_per_layer(pruning_rate, loss_dict):
 argparser = argparse.ArgumentParser()
 argparser.add_argument("--kfac", action="store_true", help="Use KFAC loss")
 
-def main():
+def kfac_sample_count_experiment():
     wandb.login(key=WANDB_KEY)   
     wandb.init(project="thesis", config={
         "pruning_rates": [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
@@ -104,5 +104,50 @@ def main():
 
 
 
+# def main():
+#     wandb.login(key=WANDB_KEY)   
+#     wandb.init(project="thesis", config={
+#         "pruning_rates": [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
+#         "architecture": "ViT",
+#         "dataset": "ImageNet1K",
+#     })
+
+#     loss_dict = torch.load("losses/losses_kfac_train.pth")
+#     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+#     test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2)
+#     loss_type = "kfac" if argparser.parse_args().kfac else "default"
+
+#     for pruning_rate in wandb.config.pruning_rates:
+#         print(f"Pruning rate: {pruning_rate}")
+#         # Uniform pruning across all layers
+#         m_list_uniform = [int(3072 * (1 - pruning_rate))] * NUM_LAYERS
+#         # Layer-specific pruning
+#         m_list_specific = get_embedding_dimension_per_layer(pruning_rate, loss_dict)
+
+#         for m_list, strategy in zip([m_list_uniform, m_list_specific], ['uniform', 'specific']):
+#             model = VisionTransformer(
+#                 image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
+#                 num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
+#                 num_classes=1000, dropout=0.0, m_list=m_list
+#             ).to(device)
+
+#             model.load_state_dict(torch.load(f"weights/vit_b_16_reordered_{loss_type}_train.pth"))
+#             start_time = time.time()
+#             top1_accuracy, top5_accuracy = evaluate_model(model, test_loader, device)
+#             end_time = time.time()
+
+#             # Log results to wandb
+#             wandb.log({
+#                 'pruning_rate': pruning_rate,
+#                 # 'strategy': strategy,
+#                 f'top1_accuracy_{strategy}': top1_accuracy,
+#                 f'top5_accuracy_{strategy}': top5_accuracy,
+#                 'evaluation_time': end_time - start_time
+#             })
+
+#             print(f"Pruning strategy {strategy}, Rate {pruning_rate}: Top1 {top1_accuracy}%, Top5 {top5_accuracy}%, Time {end_time - start_time}s")
+
+
+
 if __name__ == "__main__":
-    main()
+    kfac_sample_count_experiment()
