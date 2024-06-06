@@ -1,4 +1,11 @@
 run,pruning_rate,top1_accuracy,top5_accuracy,strategy,sample_size,evaluation_time,kfac_file
+3,0.6,0.16,0.95,baseline,,75.06334447860718,weights/vit_b_16_mat.pth
+3,0.5,2.44,6.67,baseline,,74.48028540611267,weights/vit_b_16_mat.pth
+3,0.4,35.03,55.85,baseline,,73.33986115455627,weights/vit_b_16_mat.pth
+3,0.3,52.85,73.53,baseline,,73.68978571891785,weights/vit_b_16_mat.pth
+3,0.2,65.67,83.71,baseline,,73.14623641967773,weights/vit_b_16_mat.pth
+3,0.1,73.02,89.24,baseline,,74.72210764884949,weights/vit_b_16_mat.pth
+3,0.0,76.98,91.64,baseline,,90.77558732032776,weights/vit_b_16_mat.pth
 2,0.6,0.14,0.39,specific,10000,64.57015776634216,weights/vit_b_16_reordered_kfac_10000_samples.pth
 2,0.6,0.2,0.94,uniform,10000,68.45775771141052,weights/vit_b_16_reordered_kfac_10000_samples.pth
 2,0.5,0.14,0.39,specific,10000,64.53354597091675,weights/vit_b_16_reordered_kfac_10000_samples.pth
