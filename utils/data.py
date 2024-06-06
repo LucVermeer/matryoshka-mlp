@@ -131,7 +131,7 @@ class CustomImageNetDataset(torch.utils.data.Dataset):
     #     return img, label
 
 
-def load_data(image_size, subset_percent=1, batch_size=64, batches=None, mode=None):
+def load_data(image_size, subset_percent=1, batch_size=64, batches=None, mode=None, seed=10):
     assert mode in ['train', 'val', 'test'], f"Mode should either be 'train', 'val' or 'test. Got {mode}."
     transform = transforms.Compose(
         [
@@ -146,6 +146,7 @@ def load_data(image_size, subset_percent=1, batch_size=64, batches=None, mode=No
         subset_size = batches * batch_size
     else:
         subset_size = int(len(full_dataset) * subset_percent)
+    random.seed(seed)
     subset_indices = random.sample(range(len(full_dataset)), subset_size)
 
     subset_dataset = torch.utils.data.Subset(full_dataset, subset_indices)

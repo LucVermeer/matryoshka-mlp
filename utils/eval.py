@@ -66,7 +66,7 @@ argparser.add_argument("--kfac", action="store_true", help="Use KFAC loss")
 def kfac_sample_count_experiment():
     wandb.login(key=WANDB_KEY)   
 
-    loss_dict = torch.load("losses/losses_kfac_train.pth")
+    # loss_dict = torch.load("losses/losses_kfac_train.pth")
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2)
     loss_type = "kfac" if argparser.parse_args().kfac else "default"
@@ -81,12 +81,20 @@ def kfac_sample_count_experiment():
         results_df = pd.read_csv(results_file)
         last_run = results_df['run'].max()
     else:
-        results_df = pd.DataFrame(columns=['run', 'pruning_rate', 'top1_accuracy', 'top5_accuracy', 'strategy', 'sample_size', 'evaluation_time'])
+        results_df = pd.DataFrame(columns=['run', 
+                                           'pruning_rate', 
+                                           'top1_accuracy', 
+                                           'top5_accuracy', 
+                                           'strategy', 
+                                           'sample_size', 
+                                           'evaluation_time', 
+                                           'kfac_file'])
         last_run = -1
     
     current_run = last_run + 1
 
     for sample_size in [1, 10, 100, 1000, 10000]:
+        loss_dict = torch.load(f"losses/kfac_{str(sample_size)}_samples.pth")
         for pruning_rate in wandb.config.pruning_rates:
             print(f"Pruning rate: {pruning_rate}")
             # Uniform pruning across all layers
@@ -100,9 +108,10 @@ def kfac_sample_count_experiment():
                     num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
                     num_classes=1000, dropout=0.0, m_list=m_list
                 ).to(device)
+                kfac_file = f"weights/vit_b_16_reordered_{loss_type}_{str(sample_size)}_samples.pth"
 
                 model.load_state_dict(
-                    torch.load(f"weights/vit_b_16_reordered_{loss_type}_{str(sample_size)}_samples.pth")
+                    torch.load(kfac_file)
                     )
                 start_time = time.time()
                 top1_accuracy, top5_accuracy = evaluate_model(model, test_loader, device)
@@ -125,7 +134,8 @@ def kfac_sample_count_experiment():
                     'top5_accuracy': [top5_accuracy],
                     'strategy': [strategy],
                     'sample_size': [sample_size],
-                    'evaluation_time': [end_time - start_time]
+                    'evaluation_time': [end_time - start_time],
+                    'kfac_file': kfac_file,
                 })
 
                 results_df = pd.concat([new_results, results_df], ignore_index=True)
