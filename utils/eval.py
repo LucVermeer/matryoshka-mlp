@@ -57,7 +57,9 @@ def get_embedding_dimension_per_layer(pruning_rate, loss_dict):
     neurons_to_prune_per_layer = {}
     for layer, data in loss_dict.items():
         neurons_to_prune_per_layer[layer] = sum(1 for loss in data["joint"] if loss > cutoff_loss)
-
+    values = list(neurons_to_prune_per_layer.values())
+    expected_sum = 3072 * 12 * pruning_rate
+    assert sum(values) == expected_sum, f"Using {sum(values)} neurons, expected {expected_sum} neurons"
     return list(neurons_to_prune_per_layer.values())
 
 argparser = argparse.ArgumentParser()
@@ -103,7 +105,7 @@ def get_baseline():
             num_classes=1000, dropout=0.0, m_list=m_list_uniform
         ).to(device)
 
-        kfac_file = f"weights/vit_b_16_mat.pth"
+        kfac_file = f"weights/vit_b_16_randomized.pth"
         model.load_state_dict(
             torch.load(kfac_file)
             )
@@ -169,7 +171,9 @@ def kfac_sample_count_experiment():
     
     current_run = last_run + 1
 
-    for sample_size in [1, 10, 100, 1000, 10000]:
+    SAMPLE_SIZES = [1]
+
+    for sample_size in SAMPLE_SIZES:
         loss_dict = torch.load(f"losses/kfac_{str(sample_size)}_samples.pth")
         for pruning_rate in wandb.config.pruning_rates:
             print(f"Pruning rate: {pruning_rate}")
