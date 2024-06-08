@@ -1,25 +1,17 @@
 import torch
 import math
-import numpy as np
 import os
+
 from models.vit_b_16 import VisionTransformer
 from tqdm import tqdm
-from utils.data import load_dummy_data, load_data
-import wandb
+from utils.data import load_data
+from utils.settings import CLASSES_FILE, DEFAULT_WEIGHTS, IMAGE_SIZE, KFAC_DAMPING, NUM_LAYERS
 
-# Constants
-DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/val"
-LABEL_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Annotations/CLS-LOC/val"
-NUM_LAYERS = 12
-IMAGE_SIZE = 224
-CLASSES_FILE = "/scratch-nvme/ml-datasets/imagenet/LOC_synset_mapping.txt"
 BATCH_SIZE = 128
 
 
 # Initialize the model with predefined configurations
 def init_vit_model():
-    NUM_LAYERS = 12
-    IMAGE_SIZE = 224
     model = VisionTransformer(
         image_size=IMAGE_SIZE,
         patch_size=16,
@@ -32,7 +24,7 @@ def init_vit_model():
     )
     # Assuming the model weights path is correctly specified
     model.load_state_dict(
-        torch.load("weights/vit_b_16_mat.pth", map_location=torch.device("cpu"))
+        torch.load(DEFAULT_WEIGHTS, map_location=torch.device("cpu"))
     )
     return model
 
@@ -87,6 +79,11 @@ def create_cov_matrices(activation, gradient):
     activation = torch.sum(activation, dim=0)
     activation = activation / math.sqrt(n)
     A = torch.outer(activation, activation)
+
+    # Damping to prevent ill-conditioned inverses when scoring rows/cols
+    if KFAC_DAMPING > 0:
+        G = G + KFAC_DAMPING * torch.eye(G.shape[0], device=G.device, dtype=G.dtype)
+        A = A + KFAC_DAMPING * torch.eye(A.shape[0], device=A.device, dtype=A.dtype)
     return G, A
 
 

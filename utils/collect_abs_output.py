@@ -1,23 +1,11 @@
-import torch
-import torch.nn as nn
-from torchvision import datasets, transforms
-from functools import partial
-from models.vit_b_16 import VisionTransformer
-from torchvision.models import vit_b_16, ViT_B_16_Weights
-import random
-import xml.etree.ElementTree as ET
-from PIL import Image
-import os
-from pathlib import Path
-import time
-from collections import defaultdict
-import matplotlib.pyplot as plt
-from utils.data import load_dummy_data, load_data
-import numpy as np
-from utils.eval import load_data
-
-# Init logging
 import logging
+from collections import defaultdict
+
+import matplotlib.pyplot as plt
+import torch
+
+from models.vit_b_16 import VisionTransformer
+from utils.data import load_data, load_dummy_data
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"

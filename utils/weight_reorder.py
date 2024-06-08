@@ -1,9 +1,13 @@
-import torch
-import os
-from models.vit_b_16 import VisionTransformer
 import argparse
+from pathlib import Path
+from typing import List
 
-def permute_weights_based_on_loss(loss_type, model):
+import torch
+
+from models.vit_b_16 import VisionTransformer
+from utils.settings import DEFAULT_WEIGHTS
+
+def permute_weights_based_on_loss(loss_type: str, model: VisionTransformer) -> VisionTransformer:
     loss_dict = torch.load(f"losses/losses_{loss_type}.pth")
     for layer in range(12): 
         # print(f"Processing layer {layer}")
@@ -27,6 +31,18 @@ def permute_weights_based_on_loss(loss_type, model):
 
 argparser = argparse.ArgumentParser()
 argparser.add_argument("--kfac", action="store_true")
+argparser.add_argument(
+    "--loss-type",
+    choices=["mag", "grad", "kfac"],
+    default="mag",
+    help="Importance metric used to create the permutation (default: mag for activation magnitude).",
+)
+argparser.add_argument(
+    "--weights",
+    type=str,
+    default=str(DEFAULT_WEIGHTS),
+    help="Path to the baseline weights to reorder.",
+)
 args = argparser.parse_args()
 
 if __name__ == "__main__":
@@ -36,8 +52,13 @@ if __name__ == "__main__":
         num_classes=1000, dropout=0.0
     )
 
-    model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
+    weights_path = Path(args.weights)
+    if not weights_path.exists():
+        raise FileNotFoundError(f"Expected weights at {weights_path}")
 
+    model.load_state_dict(torch.load(weights_path, map_location="cpu"))
+
+    loss_type = args.loss_type
     if args.kfac:
         loss_type = "kfac"
     print(f"Reordering weights based on {loss_type} losses")

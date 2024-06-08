@@ -1,23 +1,12 @@
-import torch
-import torch.nn as nn
-from torchvision import datasets, transforms
-from functools import partial
-from models.vit_b_16 import VisionTransformer
-from torchvision.models import vit_b_16, ViT_B_16_Weights
-import random
-import xml.etree.ElementTree as ET
-from PIL import Image
-import os
-from pathlib import Path
-import time
-from utils.data import load_dummy_data, load_data
 import argparse
+import time
+from pathlib import Path
 
-DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/val"
-LABEL_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Annotations/CLS-LOC/val"
-NUM_LAYERS = 12
-IMAGE_SIZE = 224
-CLASSES_FILE = "/scratch-nvme/ml-datasets/imagenet/LOC_synset_mapping.txt"
+import torch
+
+from models.vit_b_16 import VisionTransformer
+from utils.data import load_data
+from utils.settings import CLASSES_FILE, DEFAULT_WEIGHTS, IMAGE_SIZE, NUM_LAYERS
 
 # Init logging
 import logging
@@ -27,7 +16,8 @@ logging.basicConfig(
 )
 
 
-def evaluate_model(model, test_loader, device):
+def evaluate_model(model: VisionTransformer, test_loader, device) -> tuple[float, float]:
+    """Compute top-1/top-5 accuracy over a loader."""
     model.eval()
     correct_top1 = 0
     correct_top5 = 0
@@ -48,8 +38,15 @@ def evaluate_model(model, test_loader, device):
 
 argparser = argparse.ArgumentParser()
 argparser.add_argument("--kfac", action="store_true", help="Use KFAC loss")
+argparser.add_argument(
+    "--loss-type",
+    choices=["mag", "grad", "kfac"],
+    default="mag",
+    help="Importance metric used to produce reordered weights (default: mag).",
+)
 
 def main():
+    args = argparser.parse_args()
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     test_loader = load_data(IMAGE_SIZE, classes_file=CLASSES_FILE)
 
@@ -61,10 +58,17 @@ def main():
         # [768] * NUM_LAYERS,
         # [10] * NUM_LAYERS,
     ]
-    if argparser.parse_args().kfac:
+    loss_type = args.loss_type
+    if args.kfac:
         loss_type = "kfac"
     print(f"Evaluating for loss_type: {loss_type}")
     for m_list in m_lists:
+        reordered_weights = Path(f"weights/vit_b_16_reordered_{loss_type}.pth")
+        if not reordered_weights.exists():
+            raise FileNotFoundError(
+                f"Expected reordered weights at {reordered_weights}. "
+                "Run utils.weight_reorder first or provide the correct path."
+            )
         model = VisionTransformer(
             image_size=IMAGE_SIZE,
             patch_size=16,
@@ -78,7 +82,7 @@ def main():
         ).to(device)
 
 
-        model.load_state_dict(torch.load(f"weights/vit_b_16_reordered_{loss_type}.pth"))
+        model.load_state_dict(torch.load(reordered_weights))
 
         start = time.time()
         accuracy = evaluate_model(model, test_loader, device)
@@ -91,6 +95,12 @@ def main():
     
     print(f"Evaluating without reordering")
     for m_list in m_lists:
+        baseline_weights = DEFAULT_WEIGHTS
+        if not baseline_weights.exists():
+            raise FileNotFoundError(
+                f"Expected baseline weights at {baseline_weights}. "
+                "Export them via utils.weight_init or adjust the path."
+            )
         model = VisionTransformer(
             image_size=IMAGE_SIZE,
             patch_size=16,
@@ -104,7 +114,7 @@ def main():
         ).to(device)
 
 
-        model.load_state_dict(torch.load(f"weights/vit_b_16_mat.pth"))
+        model.load_state_dict(torch.load(baseline_weights))
 
         start = time.time()
         accuracy = evaluate_model(model, test_loader, device)

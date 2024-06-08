@@ -1,24 +1,19 @@
-import torch
-import random
-from torch.utils.data import DataLoader, Dataset
-from torchvision import datasets, transforms
-from PIL import Image
 import os
+import random
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from transformers import DefaultDataCollator
+from typing import Iterable, Tuple
 
+import torch
+from PIL import Image
+from torch.utils.data import DataLoader, Dataset
+from torchvision import transforms
 
-
-DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/val"
-LABEL_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Annotations/CLS-LOC/val"
-NUM_LAYERS = 12
-IMAGE_SIZE = 224
-CLASSES_FILE = "/scratch-nvme/ml-datasets/imagenet/LOC_synset_mapping.txt"
+from utils.settings import CLASSES_FILE, DATA_PATH, IMAGE_SIZE, LABEL_PATH
 
 
 class DummyDataset(Dataset):
-    def __init__(self, num_samples, image_size, num_classes):
+    def __init__(self, num_samples: int, image_size: int, num_classes: int):
         self.num_samples = num_samples
         self.image_size = image_size
         self.num_classes = num_classes
@@ -34,8 +29,10 @@ class DummyDataset(Dataset):
         return image, label
 
 
-def load_dummy_data(image_size, num_classes, subset_percent=0.01, batch_size=1):
-    # Define the size of the dummy dataset
+def load_dummy_data(
+    image_size: int, num_classes: int, subset_percent: float = 0.01, batch_size: int = 1
+) -> DataLoader:
+    """Return a small synthetic dataloader to sanity-check the pipeline."""
     dummy_dataset_size = 500
 
     # Calculate subset size
@@ -64,7 +61,7 @@ def load_class_index_mapping(classes_file):
 
 
 class CustomImageNetDataset(torch.utils.data.Dataset):
-    def __init__(self, data_path, label_path, classes_file, transform=None):
+    def __init__(self, data_path: Path, label_path: Path, classes_file: Path, transform=None):
         self.data_path = data_path
         self.label_path = label_path
         self.transform = transform
@@ -89,7 +86,13 @@ class CustomImageNetDataset(torch.utils.data.Dataset):
         return img, label
 
 
-def load_data(image_size, classes_file, subset_percent=0.1, batch_size=64):
+def load_data(
+    image_size: int,
+    classes_file: Path = CLASSES_FILE,
+    subset_percent: float = 0.1,
+    batch_size: int = 64,
+) -> DataLoader:
+    """Load a subset of ImageNet-val for evaluation."""
     transform = transforms.Compose(
         [
             transforms.Resize((image_size, image_size)),

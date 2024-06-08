@@ -35,7 +35,6 @@ class MatryoshkaLayer(nn.Module):
         x = self.dropout(self.gelu(x))
         # Apply second linear layer with sliced rows
         x = F.linear(x, self.linear2.weight[:, : self.m], self.linear2.bias)
-        print(self.m)
         x = self.dropout(x)
         return x
 
