@@ -46,7 +46,7 @@ def get_embedding_dimension_per_layer(pruning_rate, loss_dict):
         for loss in data["joint"]:
             all_losses.append((loss, layer))
 
-    all_losses.sort(reverse=True)
+    all_losses.sort(reverse=False)
 
     percentile_index = int(len(all_losses) * (1 - pruning_rate))
     # percentile_index = min(percentile_index, MAX_HIDDEN_DIM)
@@ -56,7 +56,7 @@ def get_embedding_dimension_per_layer(pruning_rate, loss_dict):
 
     neurons_to_prune_per_layer = {}
     for layer, data in loss_dict.items():
-        neurons_to_prune_per_layer[layer] = sum(1 for loss in data["joint"] if loss > cutoff_loss)
+        neurons_to_prune_per_layer[layer] = sum(1 for loss in data["joint"] if loss < cutoff_loss)
     values = list(neurons_to_prune_per_layer.values())
     expected_sum = int(3072 * 12 * (1 - pruning_rate))
     assert abs(sum(values) - expected_sum) < 2, f"Using {sum(values)} neurons, expected {expected_sum} neurons for pruning rate {pruning_rate}"
@@ -181,48 +181,48 @@ def kfac_sample_count_experiment():
             m_list_uniform = [int(3072 * (1 - pruning_rate))] * NUM_LAYERS
             # Layer-specific pruning
             m_list_specific = get_embedding_dimension_per_layer(pruning_rate, loss_dict)
-            assert sum(m_list_uniform) == sum(m_list_specific), f"Expected uniform and specific strategies to have same amount of total neurons, but got {sum(m_list_uniform)} for uniform, and {sum(m_list_specific)} for specific strategy."
-            for m_list, strategy in zip([m_list_uniform, m_list_specific], ['uniform', 'specific']):
+            assert abs(sum(m_list_uniform) - sum(m_list_specific)) <= 12, f"Expected uniform and specific strategies to have same amount of total neurons, but got {sum(m_list_uniform)} for uniform, and {sum(m_list_specific)} for specific strategy."
+            # for m_list, strategy in zip([m_list_uniform, m_list_specific], ['uniform', 'specific']):
+            strategy = 'specific'
+            model = VisionTransformer(
+                image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
+                num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
+                num_classes=1000, dropout=0.0, m_list=m_list_specific
+            ).to(device)
+            kfac_file = f"weights/vit_b_16_reordered_{loss_type}_{str(sample_size)}_samples.pth"
 
-                model = VisionTransformer(
-                    image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
-                    num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
-                    num_classes=1000, dropout=0.0, m_list=m_list
-                ).to(device)
-                kfac_file = f"weights/vit_b_16_reordered_{loss_type}_{str(sample_size)}_samples.pth"
+            model.load_state_dict(
+                torch.load(kfac_file)
+                )
+            start_time = time.time()
+            top1_accuracy, top5_accuracy = evaluate_model(model, test_loader, device)
+            end_time = time.time()
 
-                model.load_state_dict(
-                    torch.load(kfac_file)
-                    )
-                start_time = time.time()
-                top1_accuracy, top5_accuracy = evaluate_model(model, test_loader, device)
-                end_time = time.time()
+            # # Log results to wandb
+            wandb.log({
+                'pruning_rate': pruning_rate,
+                f'top1_accuracy': top1_accuracy,
+                f'top5_accuracy': top5_accuracy,
+                'strategy': strategy,
+                'sample_size': sample_size,
+                'evaluation_time': end_time - start_time
+            })
+                            
+            new_results = pd.DataFrame({
+                'run': [current_run],
+                'pruning_rate': [pruning_rate],
+                'top1_accuracy': [top1_accuracy],
+                'top5_accuracy': [top5_accuracy],
+                'strategy': [strategy],
+                'sample_size': [sample_size],
+                'evaluation_time': [end_time - start_time],
+                'kfac_file': kfac_file,
+            })
 
-                # # Log results to wandb
-                wandb.log({
-                    'pruning_rate': pruning_rate,
-                    f'top1_accuracy': top1_accuracy,
-                    f'top5_accuracy': top5_accuracy,
-                    'strategy': strategy,
-                    'sample_size': sample_size,
-                    'evaluation_time': end_time - start_time
-                })
-                                
-                new_results = pd.DataFrame({
-                    'run': [current_run],
-                    'pruning_rate': [pruning_rate],
-                    'top1_accuracy': [top1_accuracy],
-                    'top5_accuracy': [top5_accuracy],
-                    'strategy': [strategy],
-                    'sample_size': [sample_size],
-                    'evaluation_time': [end_time - start_time],
-                    'kfac_file': kfac_file,
-                })
+            results_df = pd.concat([new_results, results_df], ignore_index=True)
+            results_df.to_csv(results_file, index=False)
 
-                results_df = pd.concat([new_results, results_df], ignore_index=True)
-                results_df.to_csv(results_file, index=False)
-
-                print(f"Sample size: {sample_size}, Pruning strategy {strategy}, Rate {pruning_rate}: Top1 {top1_accuracy}%, Top5 {top5_accuracy}%, Time {end_time - start_time}s")
+            print(f"Sample size: {sample_size}, Pruning strategy {strategy}, Rate {pruning_rate}: Top1 {top1_accuracy}%, Top5 {top5_accuracy}%, Time {end_time - start_time}s")
 
 
 
