@@ -49,7 +49,7 @@ def get_embedding_dimension_per_layer(pruning_rate, loss_dict):
     all_losses.sort(reverse=True)
 
     percentile_index = int(len(all_losses) * (1 - pruning_rate))
-    percentile_index = min(percentile_index, MAX_HIDDEN_DIM)
+    # percentile_index = min(percentile_index, MAX_HIDDEN_DIM)
     print(f"Percentile index: {percentile_index}")
     cutoff_loss_tuple = all_losses[percentile_index]
     cutoff_loss = cutoff_loss_tuple[0]
@@ -58,9 +58,9 @@ def get_embedding_dimension_per_layer(pruning_rate, loss_dict):
     for layer, data in loss_dict.items():
         neurons_to_prune_per_layer[layer] = sum(1 for loss in data["joint"] if loss > cutoff_loss)
     values = list(neurons_to_prune_per_layer.values())
-    expected_sum = 3072 * 12 * pruning_rate
-    assert sum(values) == expected_sum, f"Using {sum(values)} neurons, expected {expected_sum} neurons"
-    return list(neurons_to_prune_per_layer.values())
+    expected_sum = int(3072 * 12 * (1 - pruning_rate))
+    assert abs(sum(values) - expected_sum) < 2, f"Using {sum(values)} neurons, expected {expected_sum} neurons for pruning rate {pruning_rate}"
+    return values
 
 argparser = argparse.ArgumentParser()
 argparser.add_argument("--kfac", action="store_true", help="Use KFAC loss")
@@ -171,7 +171,7 @@ def kfac_sample_count_experiment():
     
     current_run = last_run + 1
 
-    SAMPLE_SIZES = [1]
+    SAMPLE_SIZES = [1000]
 
     for sample_size in SAMPLE_SIZES:
         loss_dict = torch.load(f"losses/kfac_{str(sample_size)}_samples.pth")
@@ -181,6 +181,7 @@ def kfac_sample_count_experiment():
             m_list_uniform = [int(3072 * (1 - pruning_rate))] * NUM_LAYERS
             # Layer-specific pruning
             m_list_specific = get_embedding_dimension_per_layer(pruning_rate, loss_dict)
+            assert sum(m_list_uniform) == sum(m_list_specific), f"Expected uniform and specific strategies to have same amount of total neurons, but got {sum(m_list_uniform)} for uniform, and {sum(m_list_specific)} for specific strategy."
             for m_list, strategy in zip([m_list_uniform, m_list_specific], ['uniform', 'specific']):
 
                 model = VisionTransformer(
@@ -227,4 +228,4 @@ def kfac_sample_count_experiment():
 
 
 if __name__ == "__main__":
-    get_baseline()
+    kfac_sample_count_experiment()
