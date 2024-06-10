@@ -14,3 +14,5 @@ module load Anaconda3/2023.07-2
 
 cd $HOME/matryoshka-thesis
 conda env create -f vit_env.yml
+pip install wandb
+pip install pandas

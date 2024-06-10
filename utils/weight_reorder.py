@@ -3,13 +3,13 @@ import os
 from models.vit_b_16 import VisionTransformer
 import argparse
 
-def permute_weights_based_on_loss(loss_dict, model):
+def permute_weights_based_on_loss(loss_dict, model, descending=True):
     for layer in range(12): 
         # print(f"Processing layer {layer}")
         joint_losses = loss_dict[f"FF_{layer}"]['joint']
         
         # Calculate the mean losses and get indices for sorting
-        _, permutation = torch.sort(joint_losses, descending=True)
+        _, permutation = torch.sort(joint_losses, descending=descending)
         encoder_layer = model.encoder.layers[layer]
 
         # Permute the weights and biases for linear1
@@ -52,13 +52,13 @@ def get_randomly_ordered_weights():
     return model
 
 if __name__ == "__main__":
-    # model = VisionTransformer(
-    #     image_size=224, patch_size=16, hidden_dim=768,
-    #     num_heads=12, num_layers=12, mlp_dim=3072,
-    #     num_classes=1000, dropout=0.0
-    # )
+    model = VisionTransformer(
+        image_size=224, patch_size=16, hidden_dim=768,
+        num_heads=12, num_layers=12, mlp_dim=3072,
+        num_classes=1000, dropout=0.0
+    )
 
-    # model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
+    model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
 
     # if args.kfac:
     #     loss_type = "kfac"
@@ -70,4 +70,4 @@ if __name__ == "__main__":
     #     # Save the reordered weights
     #     torch.save(reordered_model.state_dict(), f"weights/vit_b_16_reordered_{loss_type}_{str(samples)}_samples.pth")
     randomized_model = get_randomly_ordered_weights()
-    torch.save(randomized_model.state_dict(), "weights/vit_b_16_randomized.pth")
+    # torch.save(randomized_model.state_dict(), "weights/vit_b_16_randomized.pth")
