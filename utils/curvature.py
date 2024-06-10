@@ -240,15 +240,8 @@ class KFAC(Curvature):
         def hook_fn_forward(module, inps, out):
             if module in self.to_hook:
                 assert len(inps) == 1, f"Length of inputs is {len(inps)}, but should be 1"
-                for inp in inps:
-                    if EARLY_BUFFER:
-                        inp = inp.detach().to(buffer_dev).view(-1, inp.shape[-1])
-                    else:
-                        inp = inp.detach().view(-1, inp.shape[-1])
-
-                    if double:
-                        inp = inp.double()
-
+                for inp in inps: 
+                    inp = inp.detach().view(-1, inp.shape[-1])
                     if module.bias is not None:
                         dtype, device = inp.dtype, inp.device
 
@@ -257,15 +250,9 @@ class KFAC(Curvature):
                         )
                         inp_bias[:, :-1] = inp
                         inp_bias[:, -1] = 1.0
-                        if EARLY_BUFFER:
-                            curv_buffer[module]["A"] = inp_bias.to(buffer_dev)
-                        else:
-                            curv_buffer[module]["A"] = inp_bias
-                    else:
-                        if EARLY_BUFFER:
-                            curv_buffer[module]["A"] = inp.to(buffer_dev)
-                        else:
-                            curv_buffer[module]["A"] = inp
+                        curv_buffer[module]["A"] = inp_bias
+                    else:    
+                        curv_buffer[module]["A"] = inp
             del inps
             del out
 
@@ -277,18 +264,9 @@ class KFAC(Curvature):
                 for outgrad in out_grad:
                     if max_outgrad > 0:
                         outgrad = torch.clamp(outgrad.detach(), -max_outgrad, max_outgrad)
-                        if EARLY_BUFFER:
-                            G = outgrad.detach().to(buffer_dev).view(-1, outgrad.shape[-1])
-                        else:
-                            G = outgrad.detach().view(-1, outgrad.shape[-1])
+                        G = outgrad.detach().view(-1, outgrad.shape[-1])
                     else:
-                        if EARLY_BUFFER:
-                            G = outgrad.detach().to(buffer_dev).view(-1, outgrad.shape[-1])
-                        else:
-                            G = outgrad.detach().view(-1, outgrad.shape[-1])
-
-                    if double:
-                        G = G.double()
+                        G = outgrad.detach().view(-1, outgrad.shape[-1])
 
                     G[G != G] = 0.0
 
@@ -546,7 +524,7 @@ class KFAC(Curvature):
                     f"K-RANK: {krank_i + 1} of {krank}. Step: {kpca_i + 1} of {kpca_iter}. {kfac_str}"
                 )
 
-                for hook in hooks:
+                for hook in hooks: 
                     hook.remove()
 
                 is_first = (kpca_i == 0) and (krank_i == 0)
@@ -712,7 +690,7 @@ class KFAC(Curvature):
         print("Done estimating loss landscape curvature.")
         self.curvature = curvature
 
-if __name__ == '__main__':
+def estimate_kfac_various_sample_sizes():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = init_vit_model()
 
@@ -720,10 +698,25 @@ if __name__ == '__main__':
         
         train_loader = load_data(IMAGE_SIZE, batch_size=batch_size, batches=total//batch_size, mode='train')
         start_time = time.time()
-        kfac = KFAC(model, train_loader, fisher_samples=0, krank=1, use_iad=True)
+        kfac = KFAC(model, train_loader, fisher_samples=0, krank=1, use_iad=False)
         end_time = time.time()
 
          #Save kfac   
         torch.save(kfac, f"binaries/curvature_train_{total}_samples.pth")
         print(f"Curvature saved for {total} samples")
         print(f"KFAC calculated in {end_time - start_time} seconds for {total} samples")
+
+if __name__ == '__main__':
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = init_vit_model()
+    batch_size = 128
+    total = 5000
+    train_loader = load_data(IMAGE_SIZE, batch_size=batch_size, batches=total//batch_size, mode='train')
+    start_time = time.time()
+    kfac = Activations(model, train_loader)
+    end_time = time.time()
+
+    #Save kfac   
+    torch.save(kfac, f"binaries/curvature_activation_{total}_samples.pth")
+    print(f"Curvature saved for {total} samples")
+    print(f"KFAC calculated in {end_time - start_time} seconds for {total} samples")

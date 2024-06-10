@@ -11,6 +11,8 @@ from utils.secrets import WANDB_KEY
 import pandas as pd
 import os
 import logging
+from utils.weight_reorder import permute_weights_based_on_loss
+from utils.kfac import init_vit_model
 
 NUM_LAYERS = 12
 IMAGE_SIZE = 224
@@ -139,6 +141,23 @@ def get_baseline():
 
         print(f"Sample size: {sample_size}, Pruning strategy {strategy}, Rate {pruning_rate}: Top1 {top1_accuracy}%, Top5 {top5_accuracy}%, Time {end_time - start_time}s")
 
+def get_logging_df(results_file = 'results/evaluation_results.csv'):
+    if os.path.exists(results_file):
+        results_df = pd.read_csv(results_file)
+        last_run = results_df['run'].max()
+    else:
+        results_df = pd.DataFrame(columns=['run', 
+                                           'pruning_rate', 
+                                           'top1_accuracy', 
+                                           'top5_accuracy', 
+                                           'strategy', 
+                                           'sample_size', 
+                                           'evaluation_time', 
+                                           'kfac_file'])
+        last_run = -1
+    
+    current_run = last_run + 1   
+    return results_df, current_run
 
 
 def kfac_sample_count_experiment():
@@ -225,7 +244,40 @@ def kfac_sample_count_experiment():
             print(f"Sample size: {sample_size}, Pruning strategy {strategy}, Rate {pruning_rate}: Top1 {top1_accuracy}%, Top5 {top5_accuracy}%, Time {end_time - start_time}s")
 
 
+def magnitude_based_evaluation():
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    loss_dict = torch.load("losses/magnitude_5000_samples.pth")
+    model = init_vit_model()
+    test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2)
+    results_file = 'results/evaluation_results.csv'
+    results_df, current_run = get_logging_df()
+    strategy = 'magnitude_uniform'
+    for pruning_rate in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]:
+        m_list_uniform = [int(3072 * (1 - pruning_rate))] * NUM_LAYERS
+        model = VisionTransformer(
+            image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
+            num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
+            num_classes=1000, dropout=0.0, m_list=m_list_uniform
+        ).to(device)
+        reordered_model = permute_weights_based_on_loss(loss_dict, model, descending=False)
+        
+        start_time = time.time()
+        top1_acc, top5_acc = evaluate_model(reordered_model, test_loader, device)
+        end_time = time.time()                            
+        new_results = pd.DataFrame({
+            'run': [current_run],
+            'pruning_rate': [pruning_rate],
+            'top1_accuracy': [top1_acc],
+            'top5_accuracy': [top5_acc],
+            'strategy': [strategy],
+            'sample_size': [5000],
+            'evaluation_time': [end_time - start_time],
+            'kfac_file': None,
+        })
 
+        results_df = pd.concat([new_results, results_df], ignore_index=True)
+        results_df.to_csv(results_file, index=False)
+    
 
 if __name__ == "__main__":
-    kfac_sample_count_experiment()
+    magnitude_based_evaluation()
