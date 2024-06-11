@@ -4,7 +4,6 @@ where the highest values indicated most important neurons.
 It does so by measuring the average absolute activations for the hidden dimension (output of the 
 first linear layer of the MLP)
 '''
-from collections import defaultdict
 import torch
 from torch import nn
 from utils.kfac import init_vit_model
@@ -20,14 +19,14 @@ FEATURE_SIZE = 3072
 def hook_fn(layer_no):
     def hook(module, input, output):
         activations = input[0].detach().abs()  # Use absolute value of activations
-        if 'joint' in neuron_importance_dict[layer_no]:
+        if 'joint' in neuron_importance_dict[f"FF_{layer_no}"]:
             # Accumulate activations
-            neuron_importance_dict[layer_no]['joint'] += activations.sum(dim=0)
-            neuron_importance_dict[layer_no]['count'] += activations.size(0)
+            neuron_importance_dict[f"FF_{layer_no}"]['joint'] += activations.sum(dim=0)
+            neuron_importance_dict[f"FF_{layer_no}"]['count'] += activations.size(0)
         else:
             # Initialize with the first batch
-            neuron_importance_dict[layer_no]['joint'] = activations.sum(dim=0)
-            neuron_importance_dict[layer_no]['count'] = activations.size(0)
+            neuron_importance_dict[f"FF_{layer_no}"]['joint'] = activations.sum(dim=0)
+            neuron_importance_dict[f"FF_{layer_no}"]['count'] = activations.size(0)
     return hook
 
 
@@ -41,9 +40,9 @@ def registering_hooks(model):
 
 
 def average_activations():
-    for layer_no, data in neuron_importance_dict.items():
+    for key, data in neuron_importance_dict.items():
         average_activations = data['joint'] / data['count'] 
-        neuron_importance_dict[layer_no]['joint'] = average_activations.mean(dim=0) # Average over the sequence length
+        neuron_importance_dict[key]['joint'] = average_activations.mean(dim=0) # Average over the sequence length
 
 def model_run(model, trainloader):
     model.eval() 
@@ -58,8 +57,8 @@ def model_run(model, trainloader):
 if __name__ == '__main__':
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = init_vit_model().to(device)
-    neuron_importance_dict = defaultdict(lambda: defaultdict(list))
-
+    neuron_importance_dict = {f"FF_{layer_no}": {} for layer_no, _ in enumerate(model.encoder.layers)}
+    print(neuron_importance_dict)
     # Load the data
     batch_size = 128
     total = 5000
@@ -74,3 +73,6 @@ if __name__ == '__main__':
         print(f"Layer {layer_no}: Mean activations size {data['joint'].shape}")
 
     torch.save(neuron_importance_dict, f"losses/magnitude_{total}_samples.pth")
+    print("Dict saved")
+    torch.load(f"losses/magnitude_{total}_samples.pth")
+    print("Dict loaded")

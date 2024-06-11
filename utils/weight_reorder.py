@@ -60,14 +60,14 @@ if __name__ == "__main__":
 
     model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
 
-    # if args.kfac:
-    #     loss_type = "kfac"
-    # print(f"Reordering weights based on {loss_type} losses")
+    if args.kfac:
+        loss_type = "kfac"
+    print(f"Reordering weights based on {loss_type} losses")
 
-    # for samples in [1, 10, 100, 1000, 10000]:
-    #     loss_dict = torch.load(f"losses/{loss_type}_{str(samples)}_samples.pth")
-    #     reordered_model = permute_weights_based_on_loss(loss_dict, model)
-    #     # Save the reordered weights
-    #     torch.save(reordered_model.state_dict(), f"weights/vit_b_16_reordered_{loss_type}_{str(samples)}_samples.pth")
-    randomized_model = get_randomly_ordered_weights()
+    for samples in [1, 10, 100, 1000, 10000]:
+        loss_dict = torch.load(f"losses/{loss_type}_{str(samples)}_samples.pth")
+        reordered_model = permute_weights_based_on_loss(loss_dict, model)
+        # Save the reordered weights
+        torch.save(reordered_model.state_dict(), f"weights/vit_b_16_reordered_{loss_type}_{str(samples)}_samples.pth")
+    # randomized_model = get_randomly_ordered_weights()
     # torch.save(randomized_model.state_dict(), "weights/vit_b_16_randomized.pth")
