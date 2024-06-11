@@ -259,7 +259,7 @@ def magnitude_based_evaluation():
             num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
             num_classes=1000, dropout=0.0, m_list=m_list_uniform
         ).to(device)
-        reordered_model = permute_weights_based_on_loss(loss_dict, model, descending=False)
+        reordered_model = permute_weights_based_on_loss(loss_dict, model, descending=True)
         
         start_time = time.time()
         top1_acc, top5_acc = evaluate_model(reordered_model, test_loader, device)
