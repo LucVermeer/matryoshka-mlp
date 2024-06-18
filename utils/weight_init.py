@@ -4,10 +4,10 @@ from torchvision.models import vit_b_16, ViT_B_16_Weights
 from models.vit_b_16 import VisionTransformer
 
 
-# Configure logging
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
-)
+# # Configure logging
+# logging.basicConfig(
+#     level=print, format="%(asctime)s - %(levelname)s - %(message)s"
+# )
 
 
 def compare_state_dicts(pretrained_dict: dict, custom_dict: dict) -> None:
@@ -21,15 +21,15 @@ def compare_state_dicts(pretrained_dict: dict, custom_dict: dict) -> None:
     for key in pretrained_dict.keys():
         if key in custom_dict:
             if torch.equal(pretrained_dict[key], custom_dict[key]):
-                logging.info(f"Layer {key}: Weights copied successfully")
+                print(f"Layer {key}: Weights copied successfully")
             else:
-                logging.warning(f"Layer {key}: Weights differ")
+                print(f"Layer {key}: Weights differ")
         else:
             logging.error(f"Layer {key}: Not found in custom model")
 
     for key in custom_dict.keys():
         if key not in pretrained_dict:
-            logging.info(f"Layer {key}: Unique to custom model")
+            print(f"Layer {key}: Unique to custom model")
 
 
 def map_to_new_layer(pretrained_dict: dict, custom_dict: dict) -> dict:
@@ -43,15 +43,15 @@ def map_to_new_layer(pretrained_dict: dict, custom_dict: dict) -> dict:
     Returns:
         dict: Updated custom model dictionary with mapped weights.
     """
-    logging.info("Mapping custom layers...")
+    print("Mapping custom layers...")
     for key in pretrained_dict.keys():
         if key not in custom_dict:
             new_key = map_key(key)
             if new_key in custom_dict:
-                logging.info(f"Layer {key}: mapped to {new_key}, copying weights")
+                print(f"Layer {key}: mapped to {new_key}, copying weights")
                 custom_dict[new_key] = pretrained_dict[key]
             else:
-                logging.warning(
+                print(
                     f"Layer {key}: Not found in custom model, and {new_key} does not exist"
                 )
     return custom_dict
@@ -89,7 +89,7 @@ if __name__ == "__main__":
             num_layers=12,
             mlp_dim=3072,
             num_classes=1000,
-            m_list=[3072, 1536, 768, 384, 3072, 1536, 768, 384, 3072, 1536, 768, 384],
+            # m_list=[3072, 1536, 768, 384, 3072, 1536, 768, 384, 3072, 1536, 768, 384],
         )
 
         matryoshka_vit.load_state_dict(pretrained_model.state_dict(), strict=False)
@@ -101,6 +101,6 @@ if __name__ == "__main__":
             pretrained_state_dict, matryoshka_state_dict
         )
 
-        torch.save(matryoshka_state_dict, "weights/vit_b_16_mat.pth")
+        torch.save(matryoshka_state_dict, "weights/vit_b_16_mat_2.pth")
     except Exception as e:
-        logging.error(f"An error occurred: {e}")
+        print(f"An error occurred: {e}")
