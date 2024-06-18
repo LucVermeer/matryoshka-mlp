@@ -18,6 +18,7 @@ FEATURE_SIZE = 3072
 
 def hook_fn(layer_no):
     def hook(module, input, output):
+        print(f"Input dimensions: {input.shape}")
         activations = input[0].detach().abs()  # Use absolute value of activations
         if 'joint' in neuron_importance_dict[f"FF_{layer_no}"]:
             # Accumulate activations

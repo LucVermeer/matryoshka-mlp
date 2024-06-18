@@ -13,6 +13,7 @@ import os
 import logging
 from utils.weight_reorder import permute_weights_based_on_loss
 from utils.kfac import init_vit_model
+from torchvision.models import vit_b_16, ViT_B_16_Weights
 
 NUM_LAYERS = 12
 IMAGE_SIZE = 224
@@ -64,8 +65,6 @@ def get_embedding_dimension_per_layer(pruning_rate, loss_dict):
     assert abs(sum(values) - expected_sum) < 2, f"Using {sum(values)} neurons, expected {expected_sum} neurons for pruning rate {pruning_rate}"
     return values
 
-argparser = argparse.ArgumentParser()
-argparser.add_argument("--kfac", action="store_true", help="Use KFAC loss")
 
 def get_baseline():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -190,7 +189,7 @@ def kfac_sample_count_experiment():
     
     current_run = last_run + 1
 
-    SAMPLE_SIZES = [1000]
+    SAMPLE_SIZES = [1, 10, 100, 1000, 10000]
 
     for sample_size in SAMPLE_SIZES:
         loss_dict = torch.load(f"losses/kfac_{str(sample_size)}_samples.pth")
@@ -202,17 +201,20 @@ def kfac_sample_count_experiment():
             m_list_specific = get_embedding_dimension_per_layer(pruning_rate, loss_dict)
             assert abs(sum(m_list_uniform) - sum(m_list_specific)) <= 12, f"Expected uniform and specific strategies to have same amount of total neurons, but got {sum(m_list_uniform)} for uniform, and {sum(m_list_specific)} for specific strategy."
             # for m_list, strategy in zip([m_list_uniform, m_list_specific], ['uniform', 'specific']):
-            strategy = 'specific'
+            strategy = 'uniform'
             model = VisionTransformer(
                 image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
                 num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
-                num_classes=1000, dropout=0.0, m_list=m_list_specific
+                num_classes=1000, dropout=0.0, m_list=m_list_uniform
             ).to(device)
             kfac_file = f"weights/vit_b_16_reordered_{loss_type}_{str(sample_size)}_samples.pth"
 
             model.load_state_dict(
                 torch.load(kfac_file)
                 )
+            
+            original_model = init_vit_model().to(device)
+            assert not torch.equal(original_model.encoder.layers[0].mlp.linear1.weight.data, model.encoder.layers[0].mlp.linear1.weight.data), "Loaded model should not be equal to original model"
             start_time = time.time()
             top1_accuracy, top5_accuracy = evaluate_model(model, test_loader, device)
             end_time = time.time()
@@ -236,6 +238,7 @@ def kfac_sample_count_experiment():
                 'sample_size': [sample_size],
                 'evaluation_time': [end_time - start_time],
                 'kfac_file': kfac_file,
+                'method': args.method
             })
 
             results_df = pd.concat([new_results, results_df], ignore_index=True)
@@ -243,41 +246,121 @@ def kfac_sample_count_experiment():
 
             print(f"Sample size: {sample_size}, Pruning strategy {strategy}, Rate {pruning_rate}: Top1 {top1_accuracy}%, Top5 {top5_accuracy}%, Time {end_time - start_time}s")
 
+def compare_mat_to_orig():
+    pretrained_model = vit_b_16(weights=ViT_B_16_Weights.IMAGENET1K_V1)
+    matryoshka_vit = VisionTransformer(
+        image_size=224,
+        patch_size=16,
+        hidden_dim=768,
+        num_heads=12,
+        num_layers=12,
+        mlp_dim=3072,
+        num_classes=1000,
+        # m_list=[3072, 1536, 768, 384, 3072, 1536, 768, 384, 3072, 1536, 768, 384],
+    )
+    matryoshka_vit_2 = VisionTransformer(
+        image_size=224,
+        patch_size=16,
+        hidden_dim=768,
+        num_heads=12,
+        num_layers=12,
+        mlp_dim=3072,
+        num_classes=1000,
+        # m_list=[3072, 1536, 768, 384, 3072, 1536, 768, 384, 3072, 1536, 768, 384],
+    )
 
-def magnitude_based_evaluation():
-    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    loss_dict = torch.load("losses/magnitude_5000_samples.pth")
-    model = init_vit_model()
+    matryoshka_vit.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
+    matryoshka_vit_2.load_state_dict(torch.load("weights/vit_b_16_mat_2.pth"))
+    
     test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2)
     results_file = 'results/evaluation_results.csv'
     results_df, current_run = get_logging_df()
-    strategy = 'magnitude_uniform'
-    for pruning_rate in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]:
-        m_list_uniform = [int(3072 * (1 - pruning_rate))] * NUM_LAYERS
-        model = VisionTransformer(
-            image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
-            num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
-            num_classes=1000, dropout=0.0, m_list=m_list_uniform
-        ).to(device)
-        reordered_model = permute_weights_based_on_loss(loss_dict, model, descending=True)
-        
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    model_names = ["matryoshka_vit", "matryoshka_vit_2", "pretrained_model"]
+
+    for i, model in enumerate([matryoshka_vit, matryoshka_vit_2, pretrained_model]):
         start_time = time.time()
-        top1_acc, top5_acc = evaluate_model(reordered_model, test_loader, device)
-        end_time = time.time()                            
+        top1_acc, top5_acc = evaluate_model(model, test_loader, device)
+        end_time = time.time()
         new_results = pd.DataFrame({
             'run': [current_run],
-            'pruning_rate': [pruning_rate],
+            'pruning_rate': [0],
             'top1_accuracy': [top1_acc],
             'top5_accuracy': [top5_acc],
-            'strategy': [strategy],
-            'sample_size': [5000],
+            'strategy': [model_names[i]],
+            'sample_size': [None],
             'evaluation_time': [end_time - start_time],
             'kfac_file': None,
+            'method': args.method
         })
 
         results_df = pd.concat([new_results, results_df], ignore_index=True)
         results_df.to_csv(results_file, index=False)
+
+        
+        print(f"Sample size: {None}, Pruning strategy {'baseline'}, Rate {0}: Top1 {top1_acc}%, Top5 {top5_acc}%, Time {end_time - start_time}s")
+
+
+
+def magnitude_based_evaluation():
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    loss_dict = torch.load("losses/magnitude_5000_samples.pth")
+    model = init_vit_model().to(device)
+    # model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
+    test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2)
+    results_file = 'results/evaluation_results.csv'
+    results_df, current_run = get_logging_df()
+    strategy = 'magnitude_uniform'
+    original_model = init_vit_model().to(device)
+    
+    for pruning_rate in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]:
+        for descending in [True, False]:
+            m_list_uniform = [int(3072 * (1 - pruning_rate))] * NUM_LAYERS
+            model = VisionTransformer(
+                image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
+                num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
+                num_classes=1000, dropout=0.0, m_list=m_list_uniform
+            ).to(device)
+            model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
+            reordered_model = permute_weights_based_on_loss(loss_dict, model, descending=descending)
+            
+            assert not torch.equal(reordered_model.encoder.layers[0].mlp.linear1.weight.data, model.encoder.layers[0].mlp.linear1.weight.data), "Loaded model should not be equal to original model"
+            # model.load_state_dict(torch.load("weights/vit_b_16_reordered_magnitude_5000_samples.pth"))
+            start_time = time.time()
+            top1_acc, top5_acc = evaluate_model(reordered_model, test_loader, device)
+            end_time = time.time()                            
+            new_results = pd.DataFrame({
+                'run': [current_run],
+                'pruning_rate': [pruning_rate],
+                'top1_accuracy': [top1_acc],
+                'top5_accuracy': [top5_acc],
+                'strategy': [strategy],
+                'sample_size': [5000],
+                'evaluation_time': [end_time - start_time],
+                'kfac_file': None,
+                'descending': descending,
+                'method': args.method
+            })
+
+            results_df = pd.concat([new_results, results_df], ignore_index=True)
+            results_df.to_csv(results_file, index=False)
     
 
+argparser = argparse.ArgumentParser()
+argparser.add_argument("--method", choices=["kfac", "magnitude", "random", "compare"], help="Select the method to use")
+
 if __name__ == "__main__":
-    magnitude_based_evaluation()
+    args = argparser.parse_args()
+    if args.method == "kfac":
+        kfac_sample_count_experiment()
+    elif args.method == "magnitude":
+        magnitude_based_evaluation()
+    elif args.method == "random":
+        get_baseline()
+    elif args.method == "compare":
+        compare_mat_to_orig()
+    else:
+        print("Please specify a method to evaluate.")
+        exit(1)
