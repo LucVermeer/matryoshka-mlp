@@ -29,10 +29,6 @@ def permute_weights_based_on_loss(loss_dict, model, descending=True):
 
     return model_copy
 
-argparser = argparse.ArgumentParser()
-argparser.add_argument("--kfac", action="store_true")
-argparser.add_argument("--magnitude", action="store_true")
-args = argparser.parse_args()
 
 def get_randomly_ordered_weights(model):
     model_copy = copy.deepcopy(model)
@@ -57,6 +53,10 @@ def get_randomly_ordered_weights(model):
     return model_copy
 
 if __name__ == "__main__":
+    argparser = argparse.ArgumentParser()
+    argparser.add_argument("--kfac", action="store_true")
+    argparser.add_argument("--magnitude", action="store_true")
+    args = argparser.parse_args()
     model = VisionTransformer(
         image_size=224, patch_size=16, hidden_dim=768,
         num_heads=12, num_layers=12, mlp_dim=3072,

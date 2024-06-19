@@ -69,7 +69,7 @@ def get_embedding_dimension_per_layer(pruning_rate, loss_dict):
 def get_baseline():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2)
-    loss_type = "kfac" if argparser.parse_args().kfac else "default"
+    loss_type = args.method
     wandb.init(project="thesis", config={
         "pruning_rates": [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
         "architecture": "ViT",
@@ -247,7 +247,7 @@ def kfac_sample_count_experiment():
             print(f"Sample size: {sample_size}, Pruning strategy {strategy}, Rate {pruning_rate}: Top1 {top1_accuracy}%, Top5 {top5_accuracy}%, Time {end_time - start_time}s")
 
 def compare_mat_to_orig():
-    pretrained_model = vit_b_16(weights=ViT_B_16_Weights.IMAGENET1K_V1)
+    pretrained_model = vit_b_16(weights=ViT_B_16_Weights.IMAGENET1K_V1).to(device)
     matryoshka_vit = VisionTransformer(
         image_size=224,
         patch_size=16,
@@ -257,7 +257,7 @@ def compare_mat_to_orig():
         mlp_dim=3072,
         num_classes=1000,
         # m_list=[3072, 1536, 768, 384, 3072, 1536, 768, 384, 3072, 1536, 768, 384],
-    )
+    ).to(device)
     matryoshka_vit_2 = VisionTransformer(
         image_size=224,
         patch_size=16,
@@ -267,7 +267,7 @@ def compare_mat_to_orig():
         mlp_dim=3072,
         num_classes=1000,
         # m_list=[3072, 1536, 768, 384, 3072, 1536, 768, 384, 3072, 1536, 768, 384],
-    )
+    ).to(device)
 
     matryoshka_vit.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
     matryoshka_vit_2.load_state_dict(torch.load("weights/vit_b_16_mat_2.pth"))
@@ -314,7 +314,7 @@ def magnitude_based_evaluation():
     results_df, current_run = get_logging_df()
     strategy = 'magnitude_uniform'
     original_model = init_vit_model().to(device)
-    
+      
     for pruning_rate in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]:
         for descending in [True, False]:
             m_list_uniform = [int(3072 * (1 - pruning_rate))] * NUM_LAYERS
@@ -348,10 +348,10 @@ def magnitude_based_evaluation():
             results_df.to_csv(results_file, index=False)
     
 
-argparser = argparse.ArgumentParser()
-argparser.add_argument("--method", choices=["kfac", "magnitude", "random", "compare"], help="Select the method to use")
-
 if __name__ == "__main__":
+    argparser = argparse.ArgumentParser()
+    argparser.add_argument("--method", choices=["kfac", "magnitude", "random", "compare"], help="Select the method to use")
+    print("parsing args")
     args = argparser.parse_args()
     if args.method == "kfac":
         kfac_sample_count_experiment()
