@@ -1,17 +1,14 @@
 import torch
-import torch.nn as nn
-from torchvision import datasets, transforms
-from functools import partial
 from models.vit_b_16 import VisionTransformer
 import time
-from utils.data import load_dummy_data, load_data
+from utils.data import load_data
 import argparse
 import wandb
 from utils.secrets import WANDB_KEY
 import pandas as pd
 import os
 import logging
-from utils.weight_reorder import permute_weights_based_on_loss
+from utils.weight_reorder import permute_weights_based_on_loss, get_randomly_ordered_weights
 from utils.kfac import init_vit_model
 from torchvision.models import vit_b_16, ViT_B_16_Weights
 
@@ -59,16 +56,15 @@ def get_embedding_dimension_per_layer(pruning_rate, loss_dict):
 
     neurons_to_prune_per_layer = {}
     for layer, data in loss_dict.items():
-        neurons_to_prune_per_layer[layer] = sum(1 for loss in data["joint"] if loss < cutoff_loss)
+        neurons_to_prune_per_layer[layer] = sum(1 for loss in data["jsoint"] if loss < cutoff_loss)
     values = list(neurons_to_prune_per_layer.values())
     expected_sum = int(3072 * 12 * (1 - pruning_rate))
     assert abs(sum(values) - expected_sum) < 2, f"Using {sum(values)} neurons, expected {expected_sum} neurons for pruning rate {pruning_rate}"
     return values
 
-
-def get_baseline():
+def get_baseline(seed=0):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2)
+    test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2, seed=seed)
     loss_type = args.method
     wandb.init(project="thesis", config={
         "pruning_rates": [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
@@ -80,16 +76,17 @@ def get_baseline():
     if os.path.exists(results_file):
         results_df = pd.read_csv(results_file)
         last_run = results_df['run'].max()
-    else:
-        results_df = pd.DataFrame(columns=['run', 
-                                           'pruning_rate', 
-                                           'top1_accuracy', 
-                                           'top5_accuracy', 
-                                           'strategy', 
-                                           'sample_size', 
-                                           'evaluation_time', 
-                                           'kfac_file'])
-        last_run = -1
+
+
+    model = VisionTransformer(
+        image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
+        num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
+        num_classes=1000, dropout=0.0, m_list=None
+    ).to(device)
+    model.load_state_dict(
+        torch.load("weights/vit_b_16_mat.pth")
+    )
+    random_model = get_randomly_ordered_weights(model, seed)
     
     current_run = last_run + 1
     sample_size = None
@@ -98,31 +95,19 @@ def get_baseline():
         # Uniform pruning across all layers
         m_list_uniform = [int(3072 * (1 - pruning_rate))] * NUM_LAYERS
         # Layer-specific pruning
-        strategy = 'baseline'
+        strategy = 'random_baseline'
 
         model = VisionTransformer(
             image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
             num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
             num_classes=1000, dropout=0.0, m_list=m_list_uniform
         ).to(device)
-
-        kfac_file = f"weights/vit_b_16_randomized.pth"
         model.load_state_dict(
-            torch.load(kfac_file)
-            )
+            random_model.state_dict()
+        )
         start_time = time.time()
         top1_accuracy, top5_accuracy = evaluate_model(model, test_loader, device)
         end_time = time.time()
-
-        # # Log results to wandb
-        wandb.log({
-            'pruning_rate': pruning_rate,
-            f'top1_accuracy': top1_accuracy,
-            f'top5_accuracy': top5_accuracy,
-            'strategy': strategy,
-            'sample_size': None,
-            'evaluation_time': end_time - start_time
-        })
                         
         new_results = pd.DataFrame({
             'run': [current_run],
@@ -132,13 +117,88 @@ def get_baseline():
             'strategy': [strategy],
             'sample_size': [None],
             'evaluation_time': [end_time - start_time],
-            'kfac_file': kfac_file,
+            'seed': seed,
         })
 
         results_df = pd.concat([new_results, results_df], ignore_index=True)
         results_df.to_csv(results_file, index=False)
 
         print(f"Sample size: {sample_size}, Pruning strategy {strategy}, Rate {pruning_rate}: Top1 {top1_accuracy}%, Top5 {top5_accuracy}%, Time {end_time - start_time}s")
+
+
+# def get_baseline(seed=0):
+#     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+#     test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2, seed=seed)
+#     loss_type = args.method
+#     wandb.init(project="thesis", config={
+#         "pruning_rates": [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
+#         "architecture": "ViT",
+#         "dataset": "ImageNet1K",
+#     })
+    
+#     results_file = 'results/evaluation_results.csv'
+#     if os.path.exists(results_file):
+#         results_df = pd.read_csv(results_file)
+#         last_run = results_df['run'].max()
+#     else:
+#         results_df = pd.DataFrame(columns=['run', 
+#                                            'pruning_rate', 
+#                                            'top1_accuracy', 
+#                                            'top5_accuracy', 
+#                                            'strategy', 
+#                                            'sample_size', 
+#                                            'evaluation_time', 
+#                                            'kfac_file'])
+#         last_run = -1
+    
+#     current_run = last_run + 1
+#     sample_size = None
+#     for pruning_rate in wandb.config.pruning_rates:
+#         print(f"Pruning rate: {pruning_rate}")
+#         # Uniform pruning across all layers
+#         m_list_uniform = [int(3072 * (1 - pruning_rate))] * NUM_LAYERS
+#         # Layer-specific pruning
+#         strategy = 'baseline'
+
+#         model = VisionTransformer(
+#             image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
+#             num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
+#             num_classes=1000, dropout=0.0, m_list=m_list_uniform
+#         ).to(device)
+
+#         kfac_file = "weights/vit_b_16_randomized.pth"
+#         model.load_state_dict(
+#             torch.load(kfac_file)
+#             )
+#         start_time = time.time()
+#         top1_accuracy, top5_accuracy = evaluate_model(model, test_loader, device)
+#         end_time = time.time()
+
+#         # # Log results to wandb
+#         wandb.log({
+#             'pruning_rate': pruning_rate,
+#             'top1_accuracy': top1_accuracy,
+#             'top5_accuracy': top5_accuracy,
+#             'strategy': strategy,
+#             'sample_size': None,
+#             'evaluation_time': end_time - start_time
+#         })
+                        
+#         new_results = pd.DataFrame({
+#             'run': [current_run],
+#             'pruning_rate': [pruning_rate],
+#             'top1_accuracy': [top1_accuracy],
+#             'top5_accuracy': [top5_accuracy],
+#             'strategy': [strategy],
+#             'sample_size': [None],
+#             'evaluation_time': [end_time - start_time],
+#             'kfac_file': kfac_file,
+#         })
+
+#         results_df = pd.concat([new_results, results_df], ignore_index=True)
+#         results_df.to_csv(results_file, index=False)
+
+#         print(f"Sample size: {sample_size}, Pruning strategy {strategy}, Rate {pruning_rate}: Top1 {top1_accuracy}%, Top5 {top5_accuracy}%, Time {end_time - start_time}s")
 
 def get_logging_df(results_file = 'results/evaluation_results.csv'):
     if os.path.exists(results_file):
@@ -222,8 +282,8 @@ def kfac_sample_count_experiment():
             # # Log results to wandb
             wandb.log({
                 'pruning_rate': pruning_rate,
-                f'top1_accuracy': top1_accuracy,
-                f'top5_accuracy': top5_accuracy,
+                'top1_accuracy': top1_accuracy,
+                'top5_accuracy': top5_accuracy,
                 'strategy': strategy,
                 'sample_size': sample_size,
                 'evaluation_time': end_time - start_time
@@ -246,7 +306,8 @@ def kfac_sample_count_experiment():
 
             print(f"Sample size: {sample_size}, Pruning strategy {strategy}, Rate {pruning_rate}: Top1 {top1_accuracy}%, Top5 {top5_accuracy}%, Time {end_time - start_time}s")
 
-def compare_mat_to_orig():
+def compare_mat_to_orig():    
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     pretrained_model = vit_b_16(weights=ViT_B_16_Weights.IMAGENET1K_V1).to(device)
     matryoshka_vit = VisionTransformer(
         image_size=224,
@@ -358,7 +419,8 @@ if __name__ == "__main__":
     elif args.method == "magnitude":
         magnitude_based_evaluation()
     elif args.method == "random":
-        get_baseline()
+        for seed in [1,2,3,4,5]:
+            get_baseline(seed=seed)
     elif args.method == "compare":
         compare_mat_to_orig()
     else:
