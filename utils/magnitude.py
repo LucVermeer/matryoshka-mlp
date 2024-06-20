@@ -5,7 +5,6 @@ It does so by measuring the average absolute activations for the hidden dimensio
 first linear layer of the MLP)
 '''
 import torch
-from torch import nn
 from utils.kfac import init_vit_model
 from utils.data import load_data
 

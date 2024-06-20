@@ -30,7 +30,8 @@ def permute_weights_based_on_loss(loss_dict, model, descending=True):
     return model_copy
 
 
-def get_randomly_ordered_weights(model):
+def get_randomly_ordered_weights(model, seed=42):
+    torch.manual_seed(seed)
     model_copy = copy.deepcopy(model)
     with torch.no_grad():
         # Shuffle the weights and biases of each layer in the model
