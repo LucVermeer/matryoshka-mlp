@@ -75,6 +75,7 @@ if __name__ == '__main__':
         num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
         num_classes=1000, dropout=0.0, m_list=[300] * NUM_LAYERS
     ).to(device)
+    model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
     hooks = register_hooks(model)
     model_run(model, train_loader)
     for hook in hooks:

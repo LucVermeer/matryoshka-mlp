@@ -7,20 +7,21 @@ from utils.data import load_data
 from models.vit_b_16 import VisionTransformer
 import sys
 import copy
+import gc
 
 # Constants
 IMAGE_SIZE = 224
 BATCH_SIZE = 128
-TOTAL_SAMPLES = 1024
+TOTAL_SAMPLES = 5000
 NUM_LAYERS = 12
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-def get_gradient_dict(model):
+def get_gradient_dict(model, pruning_rate):
     def gradient_hook_first(layer_no):
         def hook(module, _, grad_output):
             gradients = grad_output[0].abs().sum(dim=[0, 1]).detach()  # Sum gradients over batch, height, and width
-            print("Gradients first layer", gradients.shape)
+            # print("Gradients first layer", gradients.shape)
             if 'joint' in neuron_importance_dict[f"FF_{layer_no}"]:
                 neuron_importance_dict[f"FF_{layer_no}"]['joint'] += gradients
             else:
@@ -58,11 +59,10 @@ def get_gradient_dict(model):
                     checkpoint_dict[key] = {'joint': data['joint'].clone() / samples}
                 
                 # Save the snapshot of the dictionary
-                torch.save(checkpoint_dict, f"losses/gradient_importance_{samples}_samples.pth")
+                torch.save(checkpoint_dict, f"losses/gradient_importance_{samples}_samples_{pruning_rate}_pr.pth")
                 print(f"Gradient dictionary saved at {samples} samples")
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = init_vit_model().to(device)
     neuron_importance_dict = {f"FF_{layer_no}": {} for layer_no, _ in enumerate(model.encoder.layers)}
     
     train_loader = load_data(IMAGE_SIZE, batch_size=BATCH_SIZE, batches=TOTAL_SAMPLES // BATCH_SIZE, mode='train')
@@ -70,18 +70,10 @@ def get_gradient_dict(model):
     model_run(model, train_loader)
     for hook in hooks:
         hook.remove()
-    hooks = register_hooks(model)
-    
-    # Run the model
-    model_run(model, train_loader)
-    
-    # Remove hooks after use to prevent memory leak
-    for hook in hooks:
-        hook.remove()
-    
+
     # Normalize by the total number of samples to get average gradient importance
-    for key, data in neuron_importance_dict.items():
-        data['joint'] /= TOTAL_SAMPLES
+    for key, _ in neuron_importance_dict.items():
+        neuron_importance_dict[key]['joint'] /= TOTAL_SAMPLES
     
     # Print shapes
     for key, data in neuron_importance_dict.items():
@@ -105,7 +97,7 @@ def permute_weights_based_on_loss(loss_dict, model, descending=True):
 
         # Pad permutation for pruned models
         if len(permutation) < 3072:
-            permutation = torch.concat(permutation, torch.arange(len(permutation), 3072))
+            permutation = torch.concat((permutation, torch.arange(len(permutation), 3072).to(device)), dim=0)
         permutation = permutation.to(device)
         encoder_layer = model_copy.encoder.layers[layer]
 
@@ -128,6 +120,7 @@ def iteratively_reorder_model(pruning_rates = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6])
         num_classes=1000, dropout=0.0, m_list=None
     ).to(device)
     reordered_model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
+
     for pruning_rate in pruning_rates:
         m_list_uniform = [int(3072 * (1 - pruning_rate))] * NUM_LAYERS
         model = VisionTransformer(
@@ -137,9 +130,14 @@ def iteratively_reorder_model(pruning_rates = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6])
         ).to(device)
         model.load_state_dict(reordered_model.state_dict())
         print("Calculating gradient for pruning_ rate", pruning_rate)
-        gradient_dict = get_gradient_dict(model)
+        gradient_dict = get_gradient_dict(model, pruning_rate)
         print("Reordering model for pruning_rate", pruning_rate)
         reordered_model = permute_weights_based_on_loss(gradient_dict, model)
+        del model
+        gc.collect()
+        print("Saving reordered model")
         torch.save(reordered_model.state_dict(), f"weights/vit_b_16_mat_pruned_{pruning_rate}.pth")
 
 
+if __name__ == "__main__":
+    iteratively_reorder_model()
