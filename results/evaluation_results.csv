@@ -1,4 +1,10 @@
 run,pruning_rate,top1_accuracy,top5_accuracy,strategy,sample_size,evaluation_time,kfac_file,method,seed,descending
+22,0.6,76.42,90.91,gradient_last_layer,5000.0,73.5634171962738,,loss_dict,,
+22,0.5,76.4,90.99,gradient_last_layer,5000.0,72.42177295684814,,loss_dict,,
+22,0.4,76.65,91.16,gradient_last_layer,5000.0,72.64617276191711,,loss_dict,,
+22,0.3,76.74,91.45,gradient_last_layer,5000.0,72.80120849609375,,loss_dict,,
+22,0.2,76.76,91.45,gradient_last_layer,5000.0,73.64845132827759,,loss_dict,,
+22,0.1,76.95,91.63,gradient_last_layer,5000.0,88.40570425987244,,loss_dict,,
 21,0.6,3.21,7.74,losses/gradient_importance_5000_samples.pth,5000.0,71.8579032421112,,loss_dict,,
 21,0.5,13.67,26.41,losses/gradient_importance_5000_samples.pth,5000.0,71.7193398475647,,loss_dict,,
 21,0.4,42.64,65.19,losses/gradient_importance_5000_samples.pth,5000.0,72.69263768196106,,loss_dict,,

@@ -423,7 +423,7 @@ def evaluate_loss_dict(loss_dict_file):
     # Load data
     test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2)
     for pruning_rate in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]:
-        m_list_uniform = [int(3072 * (1 - pruning_rate))] * NUM_LAYERS
+        m_list_uniform = [3072] * (NUM_LAYERS - 1) + [int(3072 * (1 - pruning_rate))]
         model = VisionTransformer(
             image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
             num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
@@ -440,7 +440,7 @@ def evaluate_loss_dict(loss_dict_file):
             'pruning_rate': [pruning_rate],
             'top1_accuracy': [top1_acc],
             'top5_accuracy': [top5_acc],
-            'strategy': [loss_dict_file],
+            'strategy': 'gradient_last_layer',
             'sample_size': [5000],
             'evaluation_time': [end_time - start_time],
             'kfac_file': None,
