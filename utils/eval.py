@@ -8,7 +8,8 @@ from utils.secrets import WANDB_KEY
 import pandas as pd
 import os
 import logging
-from utils.weight_reorder import permute_weights_based_on_loss, get_randomly_ordered_weights
+from utils.weight_reorder import get_randomly_ordered_weights
+from utils.iter_gradient import permute_weights_based_on_loss
 from utils.kfac import init_vit_model
 from torchvision.models import vit_b_16, ViT_B_16_Weights
 
@@ -334,7 +335,7 @@ def magnitude_based_evaluation():
             results_df.to_csv(results_file, index=False)
     
 def evaluate_loss_dict(loss_dict_file):
-    loss_dict = torch.load(loss_dict_file)
+    # loss_dict = torch.load(loss_dict_file)
     # Init model
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     og_model = init_vit_model().to(device)
@@ -343,12 +344,13 @@ def evaluate_loss_dict(loss_dict_file):
     results_df, current_run = get_logging_df()
 
     # Reorder based on loss dict
-    reordered_model = permute_weights_based_on_loss(loss_dict, og_model)
+    reordered_model = init_vit_model()
+    reordered_model.load_state_dict(torch.load("weights/vit_b_16_mat_pruned_0.6.pth"))
 
     # Load data
     test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2)
     for pruning_rate in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]:
-        m_list_uniform = [3072] * (NUM_LAYERS - 1) + [int(3072 * (1 - pruning_rate))]
+        m_list_uniform =[int(3072 * (1 - pruning_rate))] * NUM_LAYERS
         model = VisionTransformer(
             image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
             num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
@@ -365,20 +367,23 @@ def evaluate_loss_dict(loss_dict_file):
             'pruning_rate': [pruning_rate],
             'top1_accuracy': [top1_acc],
             'top5_accuracy': [top5_acc],
-            'strategy': 'gradient_last_layer',
+            'strategy': 'iterative_pruner',
             'sample_size': [5000],
             'evaluation_time': [end_time - start_time],
-            'kfac_file': None,
-            'method': args.method
+            'loss_file': loss_dict_file,
         })
 
         results_df = pd.concat([new_results, results_df], ignore_index=True)
         results_df.to_csv(results_file, index=False)
 
+def iterative_eval():
+    for file in ["gradient_importance_4096_samples_0.6_pr.pth"]:
+        evaluate_loss_dict(f"losses/{file}")
+
 
 if __name__ == "__main__":
     argparser = argparse.ArgumentParser()
-    argparser.add_argument("--method", choices=["kfac", "magnitude", "random", "compare", "loss_dict"], help="Select the method to use")
+    argparser.add_argument("--method", choices=["kfac", "magnitude", "random", "compare", "loss_dict", "iter"], help="Select the method to use")
     print("parsing args")
     args = argparser.parse_args()
     if args.method == "kfac":
@@ -392,6 +397,8 @@ if __name__ == "__main__":
         compare_mat_to_orig()
     elif args.method == "loss_dict":
         evaluate_loss_dict("losses/gradient_importance_5000_samples.pth")
+    elif args.method == "iter":
+        iterative_eval()
     else:
         print("Please specify a method to evaluate.")
         exit(1)
