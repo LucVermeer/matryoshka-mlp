@@ -1,11 +1,14 @@
 import torch
 from utils.kfac import init_vit_model
 from utils.data import load_data
+from models.vit_b_16 import VisionTransformer
+import sys
 
 # Constants
 IMAGE_SIZE = 224
 BATCH_SIZE = 128
-TOTAL_SAMPLES = 5000
+TOTAL_SAMPLES = 1024
+NUM_LAYERS = 12
 
 def gradient_hook_first(layer_no):
     def hook(module, _, grad_output):
@@ -38,9 +41,10 @@ def register_hooks(model):
         # hooks.append(hook2)
     return hooks
 
-def model_run(model, train_loader):
+def model_run(model, train_loader, checkpoints = {512, 1024, 2048, 4096}):
     model.train()
     criterion = torch.nn.CrossEntropyLoss()
+    samples = 0
     for data, targets in train_loader:
         data = data.to(device)
         targets = targets.to(device)
@@ -48,7 +52,17 @@ def model_run(model, train_loader):
         loss = criterion(outputs, targets)
         model.zero_grad()
         loss.backward()
-        
+        samples += data.shape[0]
+        if samples in checkpoints:
+            # Create a snapshot of the current dictionary for this checkpoint
+            checkpoint_dict = {}
+            for key, data in neuron_importance_dict.items():
+                # Create a copy of the dictionary entry with normalization by current sample count
+                checkpoint_dict[key] = {'joint': data['joint'].clone() / samples}
+            
+            # Save the snapshot of the dictionary
+            torch.save(checkpoint_dict, f"losses/gradient_importance_{samples}_samples.pth")
+            print(f"Gradient dictionary saved at {samples} samples")
 
 if __name__ == '__main__':
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -56,6 +70,17 @@ if __name__ == '__main__':
     neuron_importance_dict = {f"FF_{layer_no}": {} for layer_no, _ in enumerate(model.encoder.layers)}
     
     train_loader = load_data(IMAGE_SIZE, batch_size=BATCH_SIZE, batches=TOTAL_SAMPLES // BATCH_SIZE, mode='train')
+    model = VisionTransformer(
+        image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
+        num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
+        num_classes=1000, dropout=0.0, m_list=[300] * NUM_LAYERS
+    ).to(device)
+    model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
+    hooks = register_hooks(model)
+    model_run(model, train_loader)
+    for hook in hooks:
+        hook.remove()
+    sys.exit(0)
     hooks = register_hooks(model)
     
     # Run the model
@@ -74,6 +99,6 @@ if __name__ == '__main__':
         print(f"Layer {key}: {data['joint'].shape}")
 
 
-    # Save and print the result
-    torch.save(neuron_importance_dict, f"losses/gradient_importance_{TOTAL_SAMPLES}_samples.pth")
-    print("Gradient dictionary saved")
+    # # Save and print the result
+    # torch.save(neuron_importance_dict, f"losses/gradient_importance_{TOTAL_SAMPLES}_samples.pth")
+    # print("Gradient dictionary saved")
