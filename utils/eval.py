@@ -289,8 +289,6 @@ def compare_mat_to_orig():
         
         print(f"Sample size: {None}, Pruning strategy {'baseline'}, Rate {0}: Top1 {top1_acc}%, Top5 {top5_acc}%, Time {end_time - start_time}s")
 
-
-
 def magnitude_based_evaluation():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     loss_dict = torch.load("losses/magnitude_5000_samples.pth")
@@ -343,47 +341,84 @@ def evaluate_loss_dict(loss_dict_file):
     results_file = 'results/evaluation_results.csv'
     results_df, current_run = get_logging_df()
 
-    # Reorder based on loss dict
-    reordered_model = init_vit_model()
-    reordered_model.load_state_dict(torch.load("weights/vit_b_16_mat_pruned_0.6.pth"))
+    loss_dict = torch.load(loss_dict_file)
+
+    reordered_model = permute_weights_based_on_loss(loss_dict, og_model)
 
     # Load data
     test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2)
     for pruning_rate in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]:
         m_list_uniform =[int(3072 * (1 - pruning_rate))] * NUM_LAYERS
-        model = VisionTransformer(
-            image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
-            num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
-            num_classes=1000, dropout=0.0, m_list=m_list_uniform
-        ).to(device)
-        model.load_state_dict(reordered_model.state_dict())
+        reordered_model.update_m_list(m_list_uniform)
         
-        assert not torch.equal(og_model.encoder.layers[0].mlp.linear1.weight.data, model.encoder.layers[0].mlp.linear1.weight.data), "Loaded model should not be equal to original model"
+        assert not torch.equal(og_model.encoder.layers[0].mlp.linear1.weight.data, reordered_model.encoder.layers[0].mlp.linear1.weight.data), "Loaded model should not be equal to original model"
         start_time = time.time()
-        top1_acc, top5_acc = evaluate_model(model, test_loader, device)
+        top1_acc, top5_acc = evaluate_model(reordered_model, test_loader, device)
         end_time = time.time()                            
         new_results = pd.DataFrame({
             'run': [current_run],
             'pruning_rate': [pruning_rate],
             'top1_accuracy': [top1_acc],
             'top5_accuracy': [top5_acc],
-            'strategy': 'iterative_pruner',
-            'sample_size': [5000],
+            'strategy': 'test update m list',
+            'sample_size': loss_dict_file.split("_")[-2],
             'evaluation_time': [end_time - start_time],
             'loss_file': loss_dict_file,
+            'descending': False
         })
 
         results_df = pd.concat([new_results, results_df], ignore_index=True)
         results_df.to_csv(results_file, index=False)
 
+def evaluate_weights(weight_path):    
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    og_model = init_vit_model().to(device)
+
+    results_file = 'results/evaluation_results.csv'
+    results_df, current_run = get_logging_df()
+
+    reordered_model = VisionTransformer(
+        image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
+        num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
+        num_classes=1000, dropout=0.0, m_list=None
+    ).to(device)
+    reordered_model.load_state_dict(torch.load(weight_path))
+
+    # Load data
+    test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2)
+    for pruning_rate in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]:
+        m_list_uniform = [int(3072 * (1 - pruning_rate))] * NUM_LAYERS
+        reordered_model.update_m_list(m_list_uniform)
+        
+        assert not torch.equal(og_model.encoder.layers[0].mlp.linear1.weight.data, reordered_model.encoder.layers[0].mlp.linear1.weight.data), "Loaded model should not be equal to original model"
+        start_time = time.time()
+        top1_acc, top5_acc = evaluate_model(reordered_model, test_loader, device)
+        end_time = time.time()                            
+        new_results = pd.DataFrame({
+            'run': [current_run],
+            'pruning_rate': [pruning_rate],
+            'top1_accuracy': [top1_acc],
+            'top5_accuracy': [top5_acc],
+            'strategy': 'layer wise pruning btf and ftb for param and input gradients',
+            'sample_size': 8192,
+            'evaluation_time': [end_time - start_time],
+            'loss_file': weight_path,
+            'descending': False,
+            'pruning_order': 'btf' if 'btf' in weight_path else 'ftb'
+        })
+
+        results_df = pd.concat([new_results, results_df], ignore_index=True)
+        results_df.to_csv(results_file, index=False)
+
+
+
 def iterative_eval():
-    for file in ["gradient_importance_4096_samples_0.6_pr.pth"]:
-        evaluate_loss_dict(f"losses/{file}")
+    evaluate_loss_dict("NaN")
 
 
 if __name__ == "__main__":
     argparser = argparse.ArgumentParser()
-    argparser.add_argument("--method", choices=["kfac", "magnitude", "random", "compare", "loss_dict", "iter"], help="Select the method to use")
+    argparser.add_argument("--method", choices=["kfac", "magnitude", "random", "compare", "loss_dict", "iter", "weights"], help="Select the method to use")
     print("parsing args")
     args = argparser.parse_args()
     if args.method == "kfac":
@@ -396,9 +431,14 @@ if __name__ == "__main__":
     elif args.method == "compare":
         compare_mat_to_orig()
     elif args.method == "loss_dict":
-        evaluate_loss_dict("losses/gradient_importance_5000_samples.pth")
+        for loss_dict in ["weight_grad_importance_512_samples.pth", "weight_grad_importance_1024_samples.pth", "weight_grad_importance_2048_samples.pth", "weight_grad_importance_4096_samples.pth", "weight_grad_importance_8192_samples.pth"]:
+            evaluate_loss_dict(f"losses/{loss_dict}")
+            break
     elif args.method == "iter":
         iterative_eval()
+    elif args.method == "weights":
+        for weight_path in ["weights/vit_b_16_mat_pruned_per_layer_inp_grad_btf.pth", "weights/vit_b_16_mat_pruned_per_layer_inp_grad_ftb.pth", "weights/vit_b_16_mat_pruned_per_layer_param_grad_btf.pth", "weights/vit_b_16_mat_pruned_per_layer_param_grad_ftb.pth"]:
+            evaluate_weights(weight_path)
     else:
         print("Please specify a method to evaluate.")
         exit(1)

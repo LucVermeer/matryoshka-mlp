@@ -64,6 +64,8 @@ def model_run(model, train_loader, checkpoints = {512, 1024, 2048, 4096}):
             torch.save(checkpoint_dict, f"losses/gradient_importance_{samples}_samples.pth")
             print(f"Gradient dictionary saved at {samples} samples")
 
+
+
 if __name__ == '__main__':
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = init_vit_model().to(device)

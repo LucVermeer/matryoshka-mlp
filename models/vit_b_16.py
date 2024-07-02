@@ -311,6 +311,11 @@ class VisionTransformer(nn.Module):
 
         return x
 
+    def update_m_list(self, m_list):
+        for i, layer in enumerate(self.encoder.layers):
+            layer.mlp.linear1.slice_dim = m_list[i]
+            layer.mlp.linear2.slice_dim = m_list[i]
+
 
 # def _vision_transformer(
 #     patch_size: int,

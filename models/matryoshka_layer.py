@@ -53,7 +53,7 @@ class MatryoshkaLayer(nn.Module):
         # The forward pass now invokes the overridden forward method of SlicedLinear
         x = self.linear1(x)
         if self.first:
-            print("HIDDEN DIM = ", x.shape)
+            # print("HIDDEN DIM = ", x.shape)
             self.first = False
         x = self.gelu(x)
         x = self.dropout(x)
