@@ -12,28 +12,109 @@ import gc
 # Constants
 IMAGE_SIZE = 224
 BATCH_SIZE = 128
-TOTAL_SAMPLES = 8192
+TOTAL_SAMPLES = 4096
 NUM_LAYERS = 12
 MLP_DIM = 3072
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
-def get_gradient_dict(model):        
+
+def get_embedding_dimension_per_layer(pruning_rate, loss_dict):
+    all_losses = []
+    for layer, data in loss_dict.items():
+        for loss in data["joint"]:
+            all_losses.append((loss, layer))
+
+    all_losses.sort(reverse=False)
+
+    percentile_index = int(len(all_losses) * (1 - pruning_rate))
+    # percentile_index = min(percentile_index, MAX_HIDDEN_DIM)
+    print(f"Percentile index: {percentile_index}")
+    cutoff_loss_tuple = all_losses[percentile_index]
+    cutoff_loss = cutoff_loss_tuple[0]
+
+    neurons_to_prune_per_layer = {}
+    for layer, data in loss_dict.items():
+        neurons_to_prune_per_layer[layer] = sum(1 for loss in data["joint"] if loss < cutoff_loss)
+    values = list(neurons_to_prune_per_layer.values())
+    expected_sum = int(3072 * 12 * (1 - pruning_rate))
+    assert abs(sum(values) - expected_sum) < 2, f"Using {sum(values)} neurons, expected {expected_sum} neurons for pruning rate {pruning_rate}"
+    return values
+
+def get_accumulated_gradient_dict(model):
     def capture_gradients(model, neuron_importance_dict):
         for i, layer in enumerate(model.encoder.layers):
             if 'joint' in neuron_importance_dict[f"FF_{i}"]:
                 neuron_importance_dict[f"FF_{i}"]['joint'] += layer.mlp.linear1.weight.grad.abs().sum(dim=1).detach() + layer.mlp.linear2.weight.grad.abs().sum(dim=0).detach()
-                # print(f"Adding to existing entry for layer {i} with shape {neuron_importance_dict[f'FF_{i}']['joint'].shape}")
-
             else:
                 neuron_importance_dict[f"FF_{i}"]['joint'] = layer.mlp.linear1.weight.grad.abs().sum(dim=1).detach() + layer.mlp.linear2.weight.grad.abs().sum(dim=0).detach()
-                # print(f"Creating new entry for layer {i} with shape {neuron_importance_dict[f'FF_{i}']['joint'].shape}")
         return neuron_importance_dict
 
-    def model_run(model, train_loader, neuron_importance_dict, checkpoints = {512, 1024, 2048, 4096, 8192}):
+    def model_run(model, train_loader, neuron_importance_dict, checkpoints={512, 1024, 2048, 4096, 8192}):
+        model.train()
+        # Instead we call zero_grad once to let the gradients accumulate over the whole model run and capture them at the end, simulating a giant batch size
+        model.zero_grad()
+        criterion = torch.nn.CrossEntropyLoss()
+        samples = 0
+        correct_predictions = 0
+        total_predictions = 0
+
+        # Let gradients accumulate
+        for data, targets in train_loader:
+            data = data.to(device)
+            targets = targets.to(device)
+            outputs = model(data)
+            loss = criterion(outputs, targets)
+            loss.backward()
+            samples += data.shape[0]
+
+            # Calculate accuracy
+            _, predicted = outputs.max(1)
+            correct_predictions += predicted.eq(targets).sum().item()
+            total_predictions += targets.size(0)
+
+            # if samples in checkpoints:
+            #     neuron_importance_dict = capture_gradients(model, neuron_importance_dict)   
+            #     checkpoint_dict = {}
+            #     for key, data in neuron_importance_dict.items():
+            #         checkpoint_dict[key] = {'joint': data['joint'].clone() / samples}
+            #     print(f"Gradient dictionary saved at {samples} samples")
+
+        neuron_importance_dict = capture_gradients(model, neuron_importance_dict)   
+        training_accuracy = correct_predictions / total_predictions * 100
+        print(f"Training accuracy: {training_accuracy:.2f}%")
+        return neuron_importance_dict
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    neuron_importance_dict = {f"FF_{layer_no}": {} for layer_no, _ in enumerate(model.encoder.layers)}
+
+    random_seed = torch.randint(0, 1000, (1,)).item()
+    
+    train_loader = load_data(IMAGE_SIZE, batch_size=BATCH_SIZE, batches=TOTAL_SAMPLES // BATCH_SIZE, mode='train', seed=random_seed)
+    neuron_importance_dict = model_run(model, train_loader, neuron_importance_dict)
+
+    # # Divide by batch size
+    # for key, _ in neuron_importance_dict.items():
+    #     neuron_importance_dict[key]['joint'] /= (TOTAL_SAMPLES // BATCH_SIZE)
+
+    return neuron_importance_dict
+
+def get_gradient_dict(model):
+    def capture_gradients(model, neuron_importance_dict):
+        for i, layer in enumerate(model.encoder.layers):
+            if 'joint' in neuron_importance_dict[f"FF_{i}"]:
+                neuron_importance_dict[f"FF_{i}"]['joint'] += layer.mlp.linear1.weight.grad.abs().sum(dim=1).detach() + layer.mlp.linear2.weight.grad.abs().sum(dim=0).detach()
+            else:
+                neuron_importance_dict[f"FF_{i}"]['joint'] = layer.mlp.linear1.weight.grad.abs().sum(dim=1).detach() + layer.mlp.linear2.weight.grad.abs().sum(dim=0).detach()
+        return neuron_importance_dict
+
+    def model_run(model, train_loader, neuron_importance_dict, checkpoints={512, 1024, 2048, 4096, 8192}):
         model.train()
         criterion = torch.nn.CrossEntropyLoss()
         samples = 0
+        correct_predictions = 0
+        total_predictions = 0
+
         for data, targets in train_loader:
             data = data.to(device)
             targets = targets.to(device)
@@ -43,38 +124,35 @@ def get_gradient_dict(model):
             loss.backward()
             neuron_importance_dict = capture_gradients(model, neuron_importance_dict)
             samples += data.shape[0]
+
+            # Calculate accuracy
+            _, predicted = outputs.max(1)
+            correct_predictions += predicted.eq(targets).sum().item()
+            total_predictions += targets.size(0)
+
             if samples in checkpoints:
-                # Create a snapshot of the current dictionary for this checkpoint
                 checkpoint_dict = {}
                 for key, data in neuron_importance_dict.items():
-                    # Create a copy of the dictionary entry with normalization by current sample count
                     checkpoint_dict[key] = {'joint': data['joint'].clone() / samples}
-                
-                # Save the snapshot of the dictionary
-                torch.save(checkpoint_dict, f"losses/weight_grad_importance_{samples}_samples.pth")
                 print(f"Gradient dictionary saved at {samples} samples")
+
+        training_accuracy = correct_predictions / total_predictions * 100
+        print(f"Training accuracy: {training_accuracy:.2f}%")
         return neuron_importance_dict
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     neuron_importance_dict = {f"FF_{layer_no}": {} for layer_no, _ in enumerate(model.encoder.layers)}
+
+    random_seed = torch.randint(0, 1000, (1,)).item()
     
-    train_loader = load_data(IMAGE_SIZE, batch_size=BATCH_SIZE, batches=TOTAL_SAMPLES // BATCH_SIZE, mode='train')
+    train_loader = load_data(IMAGE_SIZE, batch_size=BATCH_SIZE, batches=TOTAL_SAMPLES // BATCH_SIZE, mode='train', seed=random_seed)
     neuron_importance_dict = model_run(model, train_loader, neuron_importance_dict)
 
-    # Normalize by the total number of samples to get average gradient importance
     for key, _ in neuron_importance_dict.items():
-        neuron_importance_dict[key]['joint'] /= TOTAL_SAMPLES
-    
-    # Print shapes
-    for key, data in neuron_importance_dict.items():
-        print(f"Layer {key}: {data['joint'].shape}")
+        neuron_importance_dict[key]['joint'] /= (TOTAL_SAMPLES // BATCH_SIZE)
 
-
-    # # Save and print the result
-    
-    # torch.save(neuron_importance_dict, f"losses/gradient_importance_{TOTAL_SAMPLES}_samples.pth")
-    # print("Gradient dictionary saved")
     return neuron_importance_dict
+
 
 
 def get_gradient_dict_hooks(model, pruning_rate):
@@ -208,6 +286,37 @@ def iteratively_reorder_model(start = 0.1, end = 0.7, step_size = 0.1):
     torch.save(reordered_model.state_dict(), "weights/vit_b_16_mat_pruned_per_layer.pth")
     torch.save(gradient_dict, f"losses/gradient_importance_{TOTAL_SAMPLES}_samples_layer_wise.pth")
 
+def global_iteratively_reorder_model(start = 0.0, end = 0.7, step_size = 0.01, layer_wise=False):
+    model = VisionTransformer(
+        image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
+        num_heads=12, num_layers=NUM_LAYERS, mlp_dim=MLP_DIM,
+        num_classes=1000, dropout=0.0, m_list=None
+    ).to(device)
+    model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
+    pruning_rates = torch.arange(start, end, step_size)
+
+    loss_dict = get_gradient_dict(model)
+    reordered_model = permute_weights_based_on_loss(loss_dict, model)
+    del model
+
+    for pruning_rate in pruning_rates:
+        print("Pruning model with pruning rate", pruning_rate)
+        m_list = get_embedding_dimension_per_layer(pruning_rate, loss_dict)
+        print(m_list)
+        reordered_model.update_m_list(m_list)
+        print("Calculating gradient for pruning_ rate", pruning_rate)
+        gradient_dict = get_gradient_dict(reordered_model)
+        print("Reordering model for pruning_rate", pruning_rate)
+        reordered_model = permute_weights_based_on_loss(gradient_dict, reordered_model)
+        if pruning_rate % 0.1 == 0:
+            print(f"Saving model at pruning rate {pruning_rate}")
+            torch.save(reordered_model.state_dict(), f"weights/vit_b_16_mat_gradient_importance_{pruning_rate}_global_thresh.pth")
+            torch.save(gradient_dict, f"losses/gradient_importance_{pruning_rate}_global_thresh.pth")
+    print("Saving reordered model")
+
+    torch.save(reordered_model.state_dict(), f"weights/vit_b_16_mat_gradient_importance_{str(step_size).replace('.', '_')}_steps_global_thresh.pth")
+    torch.save(gradient_dict, f"losses/gradient_importance_{str(step_size).replace('.', '_')}_steps_global.pth")
+
 def layer_wise_iteratively_reorder_model(start = 0.0, end = 0.7, step_size = 0.1, layer_wise=False, back_to_front=False):
     reordered_model = VisionTransformer(
         image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
@@ -288,5 +397,6 @@ def layer_wise_iteratively_reorder_model_grad_inputs(start = 0.0, end = 0.7, ste
 
 
 if __name__ == "__main__":
-    layer_wise_iteratively_reorder_model_grad_inputs(0.0, 0.7, 0.1, layer_wise=True, back_to_front=False)
-    layer_wise_iteratively_reorder_model_grad_inputs(0.0, 0.7, 0.1, layer_wise=True, back_to_front=True)
+    # layer_wise_iteratively_reorder_model_grad_inputs(0.0, 0.7, 0.1, layer_wise=True, back_to_front=False)
+    # layer_wise_iteratively_reorder_model_grad_inputs(0.0, 0.7, 0.1, layer_wise=True, back_to_front=True)
+    global_iteratively_reorder_model(0.01, 0.61, 0.01, layer_wise=False)

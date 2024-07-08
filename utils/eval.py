@@ -57,7 +57,7 @@ def get_embedding_dimension_per_layer(pruning_rate, loss_dict):
 
     neurons_to_prune_per_layer = {}
     for layer, data in loss_dict.items():
-        neurons_to_prune_per_layer[layer] = sum(1 for loss in data["jsoint"] if loss < cutoff_loss)
+        neurons_to_prune_per_layer[layer] = sum(1 for loss in data["joint"] if loss < cutoff_loss)
     values = list(neurons_to_prune_per_layer.values())
     expected_sum = int(3072 * 12 * (1 - pruning_rate))
     assert abs(sum(values) - expected_sum) < 2, f"Using {sum(values)} neurons, expected {expected_sum} neurons for pruning rate {pruning_rate}"
@@ -427,9 +427,9 @@ def evaluate_layers(weight_path):
 
     # Load data
     test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2)
-    for pruning_rate in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]:
-        for layer in range(NUM_LAYERS):
-            m_list_uniform = [3072] * NUM_LAYERS
+    for pruning_rate in [0.2, 0.3, 0.4, 0.5, 0.6]:
+        for layer in range(1, NUM_LAYERS):
+            m_list_uniform = [int(3072 * 0.1)] * NUM_LAYERS
             m_list_uniform[layer] = int(3072 * (1 - pruning_rate))
             reordered_model.update_m_list(m_list_uniform)
             
@@ -442,7 +442,7 @@ def evaluate_layers(weight_path):
                 'pruning_rate': [pruning_rate],
                 'top1_accuracy': [top1_acc],
                 'top5_accuracy': [top5_acc],
-                'strategy': 'pruning per layer',
+                'strategy': 'pruning per layer after .1 uniform',
                 'layer': layer,
                 'sample_size': 8192,
                 'evaluation_time': [end_time - start_time],
