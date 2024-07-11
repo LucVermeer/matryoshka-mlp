@@ -343,7 +343,9 @@ def evaluate_loss_dict(loss_dict_file):
 
     loss_dict = torch.load(loss_dict_file)
 
-    reordered_model = permute_weights_based_on_loss(loss_dict, og_model)
+    descending = True # False is 'worst' neurons
+
+    reordered_model = permute_weights_based_on_loss(loss_dict, og_model, descending=descending)
 
     # Load data
     test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2)
@@ -360,11 +362,11 @@ def evaluate_loss_dict(loss_dict_file):
             'pruning_rate': [pruning_rate],
             'top1_accuracy': [top1_acc],
             'top5_accuracy': [top5_acc],
-            'strategy': 'test update m list',
+            'strategy': 'kfac',
             'sample_size': loss_dict_file.split("_")[-2],
             'evaluation_time': [end_time - start_time],
             'loss_file': loss_dict_file,
-            'descending': False
+            'descending': descending
         })
 
         results_df = pd.concat([new_results, results_df], ignore_index=True)
@@ -475,9 +477,8 @@ if __name__ == "__main__":
     elif args.method == "compare":
         compare_mat_to_orig()
     elif args.method == "loss_dict":
-        for loss_dict in ["weight_grad_importance_512_samples.pth", "weight_grad_importance_1024_samples.pth", "weight_grad_importance_2048_samples.pth", "weight_grad_importance_4096_samples.pth", "weight_grad_importance_8192_samples.pth"]:
+        for loss_dict in ["kfac_1000_samples.pth", "kfac_10000_samples.pth"]:
             evaluate_loss_dict(f"losses/{loss_dict}")
-            break
     elif args.method == "iter":
         iterative_eval()
     elif args.method == "weights":

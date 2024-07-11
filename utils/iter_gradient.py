@@ -4,20 +4,71 @@ This script applies the gradient based pruning method in an iterative manner.
 import torch
 from utils.kfac import init_vit_model
 from utils.data import load_data
+from utils.kfac_to_loss import calculate_loss
 from models.vit_b_16 import VisionTransformer
+from vit_surgeon.pruner import Pruner
+from vit_surgeon.utils import inv
+
+from utils.curvature import KFAC
 import sys
 import copy
 import gc
+# Import defaultdict
+from collections import defaultdict
 
 # Constants
 IMAGE_SIZE = 224
 BATCH_SIZE = 128
-TOTAL_SAMPLES = 4096
+TOTAL_SAMPLES = 4096 * 2
 NUM_LAYERS = 12
 MLP_DIM = 3072
 
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
+def get_kfac_dict(curvature):
+    damp_g = 0.01
+    damp_a = 0.01
+    losses = defaultdict(dict)
+    mods = curvature.to_hook
+
+    for layer_i, mod in enumerate(mods):
+        if layer_i % 2 == 1:
+            structure = 'column'
+        else:
+            structure = 'row'
+        print(f"Computing {structure} losses for layer {layer_i + 1} / {len(mods)}.")
+        pruner = Pruner(mod, curvature[mod], eigenfix=False)
+        W, G, A, diagonal, _, _ = pruner.WGA()
+        G = [Gi.to(W.device) for Gi in G]
+        A = [Ai.to(W.device) for Ai in A]
+
+        
+        Ginv = [inv(x, damp_g) for x in G]
+        Ainv = [inv(x, damp_a) for x in A]
+        
+
+        loss = pruner.local_costs(
+            W, 
+            G, 
+            A, 
+            diagonal, 
+            structure, 
+            curvature, 
+            obd=True, 
+            use_diagonal=False, 
+            rank1cost=False, 
+            damp_g=damp_g, 
+            damp_a=damp_a, 
+            Ginv=Ginv, 
+            Ainv=Ainv
+            )
+        
+        losses[f"FF_{int(layer_i/2)}"][structure] = loss
+    for key in losses.keys():
+        losses[key]['joint'] = 0
+        for k, v in losses[key].items():
+            losses[key]['joint'] += v[:3072] # omit the bias
+    return losses
 
 def get_embedding_dimension_per_layer(pruning_rate, loss_dict):
     all_losses = []
@@ -395,8 +446,32 @@ def layer_wise_iteratively_reorder_model_grad_inputs(start = 0.0, end = 0.7, ste
     torch.save(reordered_model.state_dict(), f"weights/vit_b_16_mat_pruned_per_layer_inp_grad_{order}.pth")
     torch.save(gradient_dict, f"losses/gradient_inp_importance_{TOTAL_SAMPLES}_samples_layer_wise.pth")
 
+def iteratively_reorder_model_kfac(start = 0.0, end = 0.6, step_size = 0.1):
+    '''
+    Load the trainloader
+    Get the KFAC
+    Compute loss from the KFAC
+    Reorder the model
+    '''
+    reordered_model = VisionTransformer(
+        image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
+        num_heads=12, num_layers=NUM_LAYERS, mlp_dim=MLP_DIM,
+        num_classes=1000, dropout=0.0, m_list=None
+    ).to(device)
+    reordered_model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
+    for pruning_rate in torch.arange(start, end + step_size, step_size):
+        print("Pruning for pruning rate ", pruning_rate)
+        random_number = torch.randint(0, 1000, (1,)).item()
+        train_loader = load_data(IMAGE_SIZE, batch_size=BATCH_SIZE, batches=TOTAL_SAMPLES // BATCH_SIZE, mode='train', seed=random_number)
+        kfac = KFAC(reordered_model, train_loader, fisher_samples=0, krank=1, use_iad=False)
+        loss_dict = get_kfac_dict(kfac)
+        # Print shapes in loss_dict['FF_0']['joint'].shape
+        print(f"Loss dict shape: {loss_dict['FF_0']['joint'].shape}")
+        reordered_model = permute_weights_based_on_loss(loss_dict, reordered_model)
+        reordered_model.update_m_list([int(MLP_DIM * (1 - pruning_rate))] * NUM_LAYERS)  
+        torch.save(reordered_model.state_dict(), f"weights/vit_b_16_mat_kfac_ pruned_{str(pruning_rate).replace('.', '_')}_step_{str(step_size).replace('.', '_')}.pth")
+    return
+
 
 if __name__ == "__main__":
-    # layer_wise_iteratively_reorder_model_grad_inputs(0.0, 0.7, 0.1, layer_wise=True, back_to_front=False)
-    # layer_wise_iteratively_reorder_model_grad_inputs(0.0, 0.7, 0.1, layer_wise=True, back_to_front=True)
-    global_iteratively_reorder_model(0.01, 0.61, 0.01, layer_wise=False)
+    iteratively_reorder_model_kfac(0.0, 0.6, 0.1)

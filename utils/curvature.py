@@ -554,10 +554,11 @@ class KFAC(Curvature):
                     f"Passing {len(train_dataloader)} batches of data through model to estimate loss landscape."
                 )
                 losses = 0.0
+                device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
                 for i, (inputs, targets) in enumerate(train_dataloader):
                     if i % 10 == 0:
                         print(f"\tPass {i+1}/{len(train_dataloader)}")
-
+                    inputs, targets = inputs.to(device), targets.to(device)
                     out = model(inputs)
                     loss = nn.CrossEntropyLoss()
                     

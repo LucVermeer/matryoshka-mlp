@@ -15,4 +15,4 @@ module load Anaconda3/2022.05
 cd $HOME/matryoshka-thesis
 source activate vit_env
 
-srun python -m utils.eval --method weights_per_layer
+srun python -m utils.eval --method loss_dict
