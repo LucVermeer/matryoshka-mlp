@@ -332,6 +332,7 @@ def magnitude_based_evaluation():
             results_df = pd.concat([new_results, results_df], ignore_index=True)
             results_df.to_csv(results_file, index=False)
     
+    
 def evaluate_loss_dict(loss_dict_file):
     # loss_dict = torch.load(loss_dict_file)
     # Init model
