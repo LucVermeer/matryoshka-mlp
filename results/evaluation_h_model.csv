@@ -1,0 +1,7 @@
+run,pruning_rate,top1_accuracy,top5_accuracy,strategy,sample_size,evaluation_time,loss_file,descending,pruning_order,kfac_file
+0,0.6,0.12,0.57,layer wise pruning btf and ftb for param and input gradients,8192,137.44116067886353,weights/vit_h_14_mat.pth,False,ftb,
+0,0.5,0.1,0.59,layer wise pruning btf and ftb for param and input gradients,8192,140.90227961540222,weights/vit_h_14_mat.pth,False,ftb,
+0,0.4,0.11,0.62,layer wise pruning btf and ftb for param and input gradients,8192,144.86641240119934,weights/vit_h_14_mat.pth,False,ftb,
+0,0.3,0.14,0.61,layer wise pruning btf and ftb for param and input gradients,8192,146.0841383934021,weights/vit_h_14_mat.pth,False,ftb,
+0,0.2,0.1,0.54,layer wise pruning btf and ftb for param and input gradients,8192,149.68974685668945,weights/vit_h_14_mat.pth,False,ftb,
+0,0.1,0.1,0.62,layer wise pruning btf and ftb for param and input gradients,8192,170.13846230506897,weights/vit_h_14_mat.pth,False,ftb,
