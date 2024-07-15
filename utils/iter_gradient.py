@@ -284,7 +284,8 @@ def permute_weights_based_on_loss(loss_dict, model, descending=True):
     to permute the weights.s
     '''
     model_copy = copy.deepcopy(model).to(device)
-    for layer in range(12): 
+    num_layers = len(model.encoder.layers)
+    for layer in range(num_layers): 
         # print(f"Processing layer {layer}")
         joint_losses = loss_dict[f"FF_{layer}"]['joint']
         

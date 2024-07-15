@@ -150,6 +150,8 @@ def load_data(image_size, subset_percent=1, batch_size=64, batches=None, mode=No
         transform = ViT_H_14_Weights.IMAGENET1K_SWAG_E2E_V1.transforms
         print(transform)
         transform = transform()
+    else:
+        raise ValueError(f"Model {model} not supported. Supported models are 'vit_b_16' and 'vit_h_14'.")
 
 
 

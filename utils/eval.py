@@ -424,15 +424,18 @@ def evaluate_huge_weights(weight_path):
     model = init_vit_h_14().to(device)
     model.load_state_dict(torch.load(weight_path))
 
-    hidden_dim = model.encoder.layers[0].mlp.linear1.weight.shape[1]
+    mlp_dim = model.encoder.layers[0].mlp.linear1.weight.shape[0]
+    print(mlp_dim)
     num_layers = len(model.encoder.layers)
+    descending = True
+    model = permute_weights_based_on_loss(torch.load("losses/vit_h_14_gradient_importance_8192_samples.pth"), model, descending=descending)
 
     # Load data
     test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2, model='vit_h_14')
 
-    for pruning_rate in [0, 0.1]:
+    for pruning_rate in [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6]:
         print(f"Pruning rate: {pruning_rate}")
-        m_list_uniform = [int(hidden_dim * (1 - pruning_rate))] * num_layers
+        m_list_uniform = [int(mlp_dim * (1 - pruning_rate))] * num_layers
         model.update_m_list(m_list_uniform)
         
         # assert not torch.equal(og_model.encoder.layers[0].mlp.linear1.weight.data, reordered_model.encoder.layers[0].mlp.linear1.weight.data), "Loaded model should not be equal to original model"
@@ -444,12 +447,12 @@ def evaluate_huge_weights(weight_path):
             'pruning_rate': [pruning_rate],
             'top1_accuracy': [top1_acc],
             'top5_accuracy': [top5_acc],
-            'strategy': 'layer wise pruning btf and ftb for param and input gradients',
-            'sample_size': 8192,
+            'strategy': 'gradient non iter for vith14 model',
+            'sample_size': None,
             'evaluation_time': [end_time - start_time],
             'loss_file': weight_path,
-            'descending': False,
-            'pruning_order': 'btf' if 'btf' in weight_path else 'ftb'
+            'descending': descending,
+            'pruning_order': None
         })
 
         results_df = pd.concat([new_results, results_df], ignore_index=True)
@@ -506,10 +509,10 @@ def iterative_eval():
 
 
 if __name__ == "__main__":
-    # argparser = argparse.ArgumentParser()
-    # argparser.add_argument("--method", choices=["kfac", "magnitude", "random", "compare", "loss_dict", "iter", "weights", "weights_per_layer"], help="Select the method to use")
+    argparser = argparse.ArgumentParser()
+    argparser.add_argument("--method", choices=["kfac", "magnitude", "random", "compare", "loss_dict", "iter", "weights", "weights_per_layer"], help="Select the method to use")
     # print("parsing args")
-    # args = argparser.parse_args()
+    args = argparser.parse_args()
     # if args.method == "kfac":
     #     kfac_sample_count_experiment()
     # elif args.method == "magnitude":
