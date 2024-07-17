@@ -99,6 +99,7 @@ def init_vit_h_14():
         num_classes = 1000,
         dropout = 0.0,
     )
+    model.load_state_dict(torch.load("weights/vit_h_14_mat.pth"))
     return model
 
 if __name__ == "__main__":

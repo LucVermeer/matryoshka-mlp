@@ -6,6 +6,7 @@ from utils.kfac import init_vit_model
 from utils.data import load_data
 from utils.kfac_to_loss import calculate_loss
 from models.vit_b_16 import VisionTransformer
+from models.vit_h_14 import init_vit_h_14
 from vit_surgeon.pruner import Pruner
 from vit_surgeon.utils import inv
 
@@ -18,7 +19,7 @@ from collections import defaultdict
 
 # Constants
 IMAGE_SIZE = 224
-BATCH_SIZE = 128
+BATCH_SIZE = 2
 TOTAL_SAMPLES = 4096 * 2
 NUM_LAYERS = 12
 MLP_DIM = 3072
@@ -206,7 +207,7 @@ def get_gradient_dict(model):
 
 
 
-def get_gradient_dict_hooks(model, pruning_rate):
+def get_gradient_dict_hooks(model):
     def gradient_hook_first(layer_no):
         def hook(module, _, grad_output):
             gradients = grad_output[0].abs().sum(dim=[0, 1]).detach()  # Sum gradients over batch and seq_len
@@ -233,8 +234,8 @@ def get_gradient_dict_hooks(model, pruning_rate):
         criterion = torch.nn.CrossEntropyLoss()
         samples = 0
         for data, targets in train_loader:
-            data = data.to(device)
-            targets = targets.to(device)
+            data = data.to(device, non_blocking=True)
+            targets = targets.to(device, non_blocking=True)
             outputs = model(data)
             loss = criterion(outputs, targets)
             model.zero_grad()
@@ -253,8 +254,10 @@ def get_gradient_dict_hooks(model, pruning_rate):
 
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     neuron_importance_dict = {f"FF_{layer_no}": {} for layer_no, _ in enumerate(model.encoder.layers)}
+
+    model_type = 'vit_b_16' if model.encoder.layers[0].mlp.linear1.weight.shape[0] == 3072 else 'vit_h_14'
     
-    train_loader = load_data(IMAGE_SIZE, batch_size=BATCH_SIZE, batches=TOTAL_SAMPLES // BATCH_SIZE, mode='train')
+    train_loader = load_data(IMAGE_SIZE, batch_size=BATCH_SIZE, batches=TOTAL_SAMPLES // BATCH_SIZE, mode='train', model=model_type)
     hooks = register_hooks(model)
     model_run(model, train_loader)
     for hook in hooks:
@@ -310,33 +313,27 @@ def permute_weights_based_on_loss(loss_dict, model, descending=True):
 
     return model_copy
 
-def iteratively_reorder_model(start = 0.1, end = 0.7, step_size = 0.1):
-    reordered_model = VisionTransformer(
-        image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
-        num_heads=12, num_layers=NUM_LAYERS, mlp_dim=MLP_DIM,
-        num_classes=1000, dropout=0.0, m_list=None
-    ).to(device)
-    reordered_model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
-    pruning_rates = torch.arange(start, end, step_size)
+def iteratively_reorder_model(model, start = 0.0, end = 0.4, step_size = 0.05):
+    pruning_rates = torch.arange(start, end + step_size, step_size)
+    num_layers = len(model.encoder.layers)
+    mlp_dim = model.encoder.layers[0].mlp.linear1.weight.shape[0]
+    print(f"MLP dimension: {mlp_dim}")
 
     for pruning_rate in pruning_rates:
-            print(f"Pruning model with pruning rate {pruning_rate}")
-            m_list_uniform = [int(MLP_DIM * (1 - pruning_rate))] * NUM_LAYERS
-            model = VisionTransformer(
-                image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
-                num_heads=12, num_layers=NUM_LAYERS, mlp_dim=MLP_DIM,
-                num_classes=1000, dropout=0.0, m_list=m_list_uniform
-            ).to(device)
-            model.load_state_dict(reordered_model.state_dict())
-            print("Calculating gradient for pruning_ rate", pruning_rate)
-            gradient_dict = get_gradient_dict(model, pruning_rate)
-            print("Reordering model for pruning_rate", pruning_rate)
-            reordered_model = permute_weights_based_on_loss(gradient_dict, model)
-            del model
-            gc.collect()
+        print(f"Pruning model with pruning rate {pruning_rate}")
+        m_list_uniform = [int(mlp_dim * (1 - pruning_rate))] * num_layers
+        model.update_m_list(m_list_uniform)
+        # model = torch.compile(model)
+
+        print("Calculating gradient for pruning_ rate", pruning_rate)
+        gradient_dict = get_gradient_dict_hooks(model)
+
+        print("Reordering model for pruning_rate", pruning_rate)
+        model = permute_weights_based_on_loss(gradient_dict, model)
+
     print("Saving reordered model")
-    torch.save(reordered_model.state_dict(), "weights/vit_b_16_mat_pruned_per_layer.pth")
-    torch.save(gradient_dict, f"losses/gradient_importance_{TOTAL_SAMPLES}_samples_layer_wise.pth")
+    torch.save(model.state_dict(), "weights/vit_h_14_mat_grad_iter_acc.pth")
+    torch.save(gradient_dict, f"losses/gradient_output_importance_{TOTAL_SAMPLES}_samples_layer_wise.pth")
 
 def global_iteratively_reorder_model(start = 0.0, end = 0.7, step_size = 0.01, layer_wise=False):
     model = VisionTransformer(
@@ -454,25 +451,39 @@ def iteratively_reorder_model_kfac(start = 0.0, end = 0.6, step_size = 0.1):
     Compute loss from the KFAC
     Reorder the model
     '''
-    reordered_model = VisionTransformer(
-        image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
-        num_heads=12, num_layers=NUM_LAYERS, mlp_dim=MLP_DIM,
-        num_classes=1000, dropout=0.0, m_list=None
-    ).to(device)
-    reordered_model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
-    for pruning_rate in torch.arange(start, end + step_size, step_size):
+    # reordered_model = VisionTransformer(
+    #     image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
+    #     num_heads=12, num_layers=NUM_LAYERS, mlp_dim=MLP_DIM,
+    #     num_classes=1000, dropout=0.0, m_list=None
+    # ).to(device)
+    # reordered_model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
+    model = init_vit_h_14().to(device)
+    print("Compiling model")
+    # model = torch.compile(model)
+    num_layers = len(model.encoder.layers)
+    BATCH_SIZE = 8
+    TOTAL_SAMPLES = 10000
+    # IMAGE_SIZE = 518
+    for pruning_rate in [0]:
         print("Pruning for pruning rate ", pruning_rate)
         random_number = torch.randint(0, 1000, (1,)).item()
-        train_loader = load_data(IMAGE_SIZE, batch_size=BATCH_SIZE, batches=TOTAL_SAMPLES // BATCH_SIZE, mode='train', seed=random_number)
-        kfac = KFAC(reordered_model, train_loader, fisher_samples=0, krank=1, use_iad=False)
+        train_loader = load_data(IMAGE_SIZE, batch_size=BATCH_SIZE, batches=TOTAL_SAMPLES // BATCH_SIZE, mode='train', seed=random_number, model='vit_h_14')
+        print(f"Calculating KFAC based on {TOTAL_SAMPLES} samples")
+        kfac = KFAC(model, train_loader, fisher_samples=0, krank=1, use_iad=False)
+        print("Calculating loss dict")
         loss_dict = get_kfac_dict(kfac)
+        # Save loss dict
+        torch.save(loss_dict, f"losses/vit_h_4_kfac_loss_dict_{pruning_rate}.pth")
         # Print shapes in loss_dict['FF_0']['joint'].shape
         print(f"Loss dict shape: {loss_dict['FF_0']['joint'].shape}")
-        reordered_model = permute_weights_based_on_loss(loss_dict, reordered_model)
-        reordered_model.update_m_list([int(MLP_DIM * (1 - pruning_rate))] * NUM_LAYERS)  
+        reordered_model = permute_weights_based_on_loss(loss_dict, model).to(device)
+        reordered_model.update_m_list([int(MLP_DIM * (1 - pruning_rate))] * num_layers)  
         torch.save(reordered_model.state_dict(), f"weights/vit_b_16_mat_kfac_ pruned_{str(pruning_rate).replace('.', '_')}_step_{str(step_size).replace('.', '_')}.pth")
     return
 
 
 if __name__ == "__main__":
-    iteratively_reorder_model_kfac(0.0, 0.6, 0.1)
+    # iteratively_reorder_model_kfac(0.0, 0.4, 0.1)
+    # IMAGE_SIZE = 518
+    model = init_vit_h_14().to(device)
+    iteratively_reorder_model(model)

@@ -381,11 +381,7 @@ def evaluate_weights(weight_path):
     results_file = 'results/evaluation_results.csv'
     results_df, current_run = get_logging_df()
 
-    reordered_model = VisionTransformer(
-        image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
-        num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
-        num_classes=1000, dropout=0.0, m_list=None
-    ).to(device)
+    reordered_model = init_vit_model().to(device)
     reordered_model.load_state_dict(torch.load(weight_path))
 
     # Load data
@@ -408,35 +404,37 @@ def evaluate_weights(weight_path):
             'sample_size': 8192,
             'evaluation_time': [end_time - start_time],
             'loss_file': weight_path,
-            'descending': False,
+            'descending': True,
             'pruning_order': 'btf' if 'btf' in weight_path else 'ftb'
         })
 
         results_df = pd.concat([new_results, results_df], ignore_index=True)
         results_df.to_csv(results_file, index=False)
 
-        
+@torch.no_grad()
 def evaluate_huge_weights(weight_path):    
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     results_file = 'results/evaluation_h_model.csv'
     results_df, current_run = get_logging_df(results_file)
 
-    model = init_vit_h_14().to(device)
-    model.load_state_dict(torch.load(weight_path))
+    og_model = init_vit_h_14().to(device)
+    og_model.load_state_dict(torch.load(weight_path))
 
-    mlp_dim = model.encoder.layers[0].mlp.linear1.weight.shape[0]
+    mlp_dim = og_model.encoder.layers[0].mlp.linear1.weight.shape[0]
     print(mlp_dim)
-    num_layers = len(model.encoder.layers)
-    descending = True
-    model = permute_weights_based_on_loss(torch.load("losses/vit_h_14_gradient_importance_8192_samples.pth"), model, descending=descending)
-
+    num_layers = len(og_model.encoder.layers)
+    descending = False
+    model = permute_weights_based_on_loss(torch.load("losses/vit_h_14_gradient_importance_8192_samples.pth"), og_model, descending=descending)
+    assert not torch.equal(model.encoder.layers[0].mlp.linear1.weight[:3], og_model.encoder.layers[0].mlp.linear1.weight[:3]), "Model should not be equal to original model"
+    del og_model
     # Load data
     test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2, model='vit_h_14')
 
-    for pruning_rate in [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6]:
+    for pruning_rate in [0.1, 0.2, 0.3]:
         print(f"Pruning rate: {pruning_rate}")
         m_list_uniform = [int(mlp_dim * (1 - pruning_rate))] * num_layers
         model.update_m_list(m_list_uniform)
+        model = torch.compile(model)
         
         # assert not torch.equal(og_model.encoder.layers[0].mlp.linear1.weight.data, reordered_model.encoder.layers[0].mlp.linear1.weight.data), "Loaded model should not be equal to original model"
         start_time = time.time()
@@ -536,3 +534,4 @@ if __name__ == "__main__":
     #     print("Please specify a method to evaluate.")
     #     exit(1) 
     evaluate_huge_weights("weights/vit_h_14_mat.pth")
+    # evaluate_weights("weights/vit_b_16_mat_grad_iter_acc.pth")
