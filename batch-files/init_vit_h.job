@@ -15,4 +15,4 @@ module load Anaconda3/2022.05
 cd $HOME/matryoshka-thesis
 source activate vit_env
 
-srun python -m models.vit_h_14
+srun python -m models.vit_l_16

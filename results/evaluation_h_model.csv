@@ -1,4 +1,10 @@
 run,pruning_rate,top1_accuracy,top5_accuracy,strategy,sample_size,evaluation_time,loss_file,descending,pruning_order,kfac_file
+6,0.5,0.11,0.63,weight grads iter,8192.0,921.2436990737915,weights/vit_5120_kfac.pth,True,ftb,
+6,0.4,0.11,0.63,weight grads iter,8192.0,982.0488812923431,weights/vit_5120_kfac.pth,True,ftb,
+6,0.3,0.11,0.63,weight grads iter,8192.0,1043.611788034439,weights/vit_5120_kfac.pth,True,ftb,
+6,0.2,0.11,0.63,weight grads iter,8192.0,1104.697378396988,weights/vit_5120_kfac.pth,True,ftb,
+6,0.1,0.11,0.63,weight grads iter,8192.0,1166.398205280304,weights/vit_5120_kfac.pth,True,ftb,
+6,0.0,0.11,0.63,weight grads iter,8192.0,1239.6360490322113,weights/vit_5120_kfac.pth,True,ftb,
 5,0.3,0.21,0.89,gradient non iter for vith14 model,,1043.4216849803925,weights/vit_h_14_mat.pth,False,,
 5,0.2,1.43,5.19,gradient non iter for vith14 model,,1103.839952468872,weights/vit_h_14_mat.pth,False,,
 5,0.1,22.76,39.44,gradient non iter for vith14 model,,1171.0474843978882,weights/vit_h_14_mat.pth,False,,

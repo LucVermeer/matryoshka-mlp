@@ -1,4 +1,9 @@
 run,pruning_rate,top1_accuracy,top5_accuracy,strategy,sample_size,evaluation_time,loss_file,descending,pruning_order,layer,kfac_file,method,seed
+50,0.5,13.38,27.27,kfac,10000,68.97491097450256,losses/kfac_10000_samples.pth,True,,,,,
+50,0.4,43.31,66.64,kfac,10000,70.5675916671753,losses/kfac_10000_samples.pth,True,,,,,
+50,0.3,64.27,85.58,kfac,10000,70.82262420654297,losses/kfac_10000_samples.pth,True,,,,,
+50,0.2,73.36,90.86,kfac,10000,76.02559924125671,losses/kfac_10000_samples.pth,True,,,,,
+50,0.1,76.42,91.89,kfac,10000,86.61719870567322,losses/kfac_10000_samples.pth,True,,,,,
 49,0.6,3.85,8.06,layer wise pruning btf and ftb for param and input gradients,8192.0,69.33764886856079,weights/vit_b_16_mat_grad_iter_acc.pth,True,ftb,,,,
 49,0.5,16.41,27.37,layer wise pruning btf and ftb for param and input gradients,8192.0,70.60834503173828,weights/vit_b_16_mat_grad_iter_acc.pth,True,ftb,,,,
 49,0.4,38.24,54.74,layer wise pruning btf and ftb for param and input gradients,8192.0,70.58941102027893,weights/vit_b_16_mat_grad_iter_acc.pth,True,ftb,,,,

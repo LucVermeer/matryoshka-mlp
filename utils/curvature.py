@@ -719,6 +719,6 @@ if __name__ == '__main__':
     end_time = time.time()
 
     #Save kfac   
-    torch.save(kfac, f"binaries/curvature_activation_{total}_samples.pth")
+    torch.save(kfac, f"binaries/curvature_kfac_{total}_samples.pth")
     print(f"Curvature saved for {total} samples")
     print(f"KFAC calculated in {end_time - start_time} seconds for {total} samples")
