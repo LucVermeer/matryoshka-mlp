@@ -7,6 +7,9 @@ import os
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+# Import ViT_H_14_Weights.IMAGENET1K_SWAG_E2E_V1.transforms
+from torchvision.models import vit_h_14, ViT_H_14_Weights
+
 
 
 DATA_PATH = "/scratch-nvme/ml-datasets/imagenet/ILSVRC/Data/CLS-LOC/"
@@ -108,37 +111,25 @@ class CustomImageNetDataset(torch.utils.data.Dataset):
         return img, label
 
 
-    # def __getitem__(self, idx):
-    #     relative_img_path = self.data[idx]
-    #     img_path = os.path.join(self.data_path, relative_img_path)
-    #     img = Image.open(img_path).convert("RGB")
-
-    #     # Construct XML path by changing the base path and extension
-    #     xml_filename = relative_img_path.replace(".JPEG", ".xml")
-    #     class_folder = os.path.dirname(relative_img_path)  # Get the class folder part of path
-    #     # print(f"All folders: {self.label_path}, {class_folder}, {xml_filename}")
-    #     if self.mode == 'train':
-    #         xml_path = os.path.join(self.label_path, xml_filename)
-    #     else:
-    #         xml_path = os.path.join(self.label_path, class_folder, xml_filename)
-        
-    #     label_wordnet_id = parse_xml_label(xml_path)
-    #     label = self.label_mapping[label_wordnet_id]
-
-    #     if self.transform:
-    #         img = self.transform(img)
-
-    #     return img, label
-
-
-def load_data(image_size, subset_percent=1, batch_size=64, batches=None, mode=None, seed=10):
+def load_data(image_size, subset_percent=1, batch_size=64, batches=None, mode=None, seed=10, model='vit_b_16'):
     assert mode in ['train', 'val', 'test'], f"Mode should either be 'train', 'val' or 'test. Got {mode}."
-    transform = transforms.Compose(
-        [
-            transforms.Resize((image_size, image_size)),
-            transforms.ToTensor(),
-        ]
-    )
+    if model == 'vit_b_16':
+        transform = transforms.Compose(
+            [
+                transforms.Resize((image_size, image_size)),
+                transforms.ToTensor(),
+            ]
+        )
+    elif model == 'vit_h_14':
+        '''The inference transforms are available at ViT_H_14_Weights.IMAGENET1K_SWAG_E2E_V1.transforms and perform the following preprocessing operations: Accepts PIL.Image, batched (B, C, H, W) and single (C, H, W) image torch.Tensor objects. 
+        The images are resized to resize_size=[518] using interpolation=InterpolationMode.BICUBIC, followed by a central crop of crop_size=[518]. 
+        Finally the values are first rescaled to [0.0, 1.0] and then normalized using mean=[0.485, 0.456, 0.406] and std=[0.229, 0.224, 0.225].'''
+        transform = ViT_H_14_Weights.IMAGENET1K_SWAG_E2E_V1.transforms
+        print(transform)
+        transform = transform()
+    else:
+        raise ValueError(f"Model {model} not supported. Supported models are 'vit_b_16' and 'vit_h_14'.")
+
 
     full_dataset = CustomImageNetDataset(DATA_PATH + mode, LABEL_PATH + mode, CLASSES_FILE, mode=mode, transform=transform)
     # print(f"Loaded {len(full_dataset)} images for {mode} mode")
@@ -152,6 +143,6 @@ def load_data(image_size, subset_percent=1, batch_size=64, batches=None, mode=No
     subset_dataset = torch.utils.data.Subset(full_dataset, subset_indices)
     print(f"Using {len(subset_dataset)} images for {mode} mode")
     test_loader = torch.utils.data.DataLoader(
-        subset_dataset, batch_size=batch_size, shuffle=False
+        subset_dataset, batch_size=batch_size, shuffle=False, pin_memory=True
     )
     return test_loader

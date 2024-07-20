@@ -53,13 +53,9 @@ class MatryoshkaLayer(nn.Module):
         # The forward pass now invokes the overridden forward method of SlicedLinear
         x = self.linear1(x)
         if self.first:
-            # print("HIDDEN DIM = ", x.shape)
             self.first = False
         x = self.gelu(x)
         x = self.dropout(x)
         x = self.linear2(x)
         x = self.dropout(x)
         return x
-
-    def get_absolute_output(self, x):
-        return torch.abs(self.gelu(F.linear(x, self.linear1.weight, self.linear1.bias)))

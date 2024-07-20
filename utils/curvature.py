@@ -15,6 +15,7 @@ from utils.kfac import init_vit_model
 from utils.data import load_dummy_data, load_data
 import argparse
 import time
+from models.vit_h_14 import init_vit_h_14
 
 # Constants
 NUM_LAYERS = 12
@@ -709,15 +710,15 @@ def estimate_kfac_various_sample_sizes():
 
 if __name__ == '__main__':
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = init_vit_model()
-    batch_size = 128
-    total = 5000
-    train_loader = load_data(IMAGE_SIZE, batch_size=batch_size, batches=total//batch_size, mode='train')
+    model = init_vit_h_14()
+    batch_size = 8
+    total = 10000
+    train_loader = load_data(IMAGE_SIZE, mode='train', batch_size=batch_size, batches=total//batch_size, model='vit_h_14')
     start_time = time.time()
-    kfac = Activations(model, train_loader)
+    kfac = KFAC(model, train_loader)
     end_time = time.time()
 
     #Save kfac   
-    torch.save(kfac, f"binaries/curvature_activation_{total}_samples.pth")
+    torch.save(kfac, f"binaries/curvature_kfac_{total}_samples.pth")
     print(f"Curvature saved for {total} samples")
     print(f"KFAC calculated in {end_time - start_time} seconds for {total} samples")

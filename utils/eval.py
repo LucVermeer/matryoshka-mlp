@@ -12,6 +12,8 @@ from utils.weight_reorder import get_randomly_ordered_weights
 from utils.iter_gradient import permute_weights_based_on_loss
 from utils.kfac import init_vit_model
 from torchvision.models import vit_b_16, ViT_B_16_Weights
+from models.vit_h_14 import init_vit_h_14
+from models.vit_l_16 import init_vit_l_16
 
 NUM_LAYERS = 12
 IMAGE_SIZE = 224
@@ -24,6 +26,7 @@ logging.basicConfig(
 )
 
 
+@torch.no_grad()
 def evaluate_model(model, test_loader, device):
     model.eval()
     correct_top1 = 0
@@ -63,7 +66,8 @@ def get_embedding_dimension_per_layer(pruning_rate, loss_dict):
     assert abs(sum(values) - expected_sum) < 2, f"Using {sum(values)} neurons, expected {expected_sum} neurons for pruning rate {pruning_rate}"
     return values
 
-def get_baseline(seed=0):
+@torch.no_grad()
+def get_baseline(model, seed=0):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2, seed=seed)
     loss_type = args.method
@@ -126,6 +130,7 @@ def get_baseline(seed=0):
 
         print(f"Sample size: {sample_size}, Pruning strategy {strategy}, Rate {pruning_rate}: Top1 {top1_accuracy}%, Top5 {top5_accuracy}%, Time {end_time - start_time}s")
 
+@torch.no_grad()
 def get_logging_df(results_file = 'results/evaluation_results.csv'):
     if os.path.exists(results_file):
         results_df = pd.read_csv(results_file)
@@ -145,6 +150,7 @@ def get_logging_df(results_file = 'results/evaluation_results.csv'):
     return results_df, current_run
 
 
+@torch.no_grad()
 def kfac_sample_count_experiment():
     wandb.login(key=WANDB_KEY)   
 
@@ -232,6 +238,7 @@ def kfac_sample_count_experiment():
 
             print(f"Sample size: {sample_size}, Pruning strategy {strategy}, Rate {pruning_rate}: Top1 {top1_accuracy}%, Top5 {top5_accuracy}%, Time {end_time - start_time}s")
 
+@torch.no_grad()
 def compare_mat_to_orig():    
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     pretrained_model = vit_b_16(weights=ViT_B_16_Weights.IMAGENET1K_V1).to(device)
@@ -289,6 +296,7 @@ def compare_mat_to_orig():
         
         print(f"Sample size: {None}, Pruning strategy {'baseline'}, Rate {0}: Top1 {top1_acc}%, Top5 {top5_acc}%, Time {end_time - start_time}s")
 
+@torch.no_grad()
 def magnitude_based_evaluation():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     loss_dict = torch.load("losses/magnitude_5000_samples.pth")
@@ -299,10 +307,12 @@ def magnitude_based_evaluation():
     results_df, current_run = get_logging_df()
     strategy = 'magnitude_uniform'
     original_model = init_vit_model().to(device)
+
+    num_layer = len(model.encoder.layers)
       
     for pruning_rate in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]:
         for descending in [True, False]:
-            m_list_uniform = [int(3072 * (1 - pruning_rate))] * NUM_LAYERS
+            m_list_uniform = [int(3072 * (1 - pruning_rate))] * num_layer
             model = VisionTransformer(
                 image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
                 num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
@@ -333,28 +343,29 @@ def magnitude_based_evaluation():
             results_df.to_csv(results_file, index=False)
     
     
-def evaluate_loss_dict(loss_dict_file):
+@torch.no_grad()
+def evaluate_loss_dict(loss_dict_file, og_model, results_file='results/evaluation_results.csv'):
     # loss_dict = torch.load(loss_dict_file)
     # Init model
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    og_model = init_vit_model().to(device)
+    og_model = og_model.to(device)
 
-    results_file = 'results/evaluation_results.csv'
-    results_df, current_run = get_logging_df()
+    results_df, current_run = get_logging_df(results_file)
 
     loss_dict = torch.load(loss_dict_file)
 
     descending = True # False is 'worst' neurons
 
     reordered_model = permute_weights_based_on_loss(loss_dict, og_model, descending=descending)
+    num_layers = len(reordered_model.encoder.layers)
+    assert not torch.equal(og_model.encoder.layers[0].mlp.linear1.weight.data, reordered_model.encoder.layers[0].mlp.linear1.weight.data), "Loaded model should not be equal to original model"
 
     # Load data
     test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2)
-    for pruning_rate in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]:
-        m_list_uniform =[int(3072 * (1 - pruning_rate))] * NUM_LAYERS
+    for pruning_rate in [0.1, 0.2, 0.3, 0.4, 0.5]:
+        m_list_uniform =[int(3072 * (1 - pruning_rate))] * num_layers
         reordered_model.update_m_list(m_list_uniform)
         
-        assert not torch.equal(og_model.encoder.layers[0].mlp.linear1.weight.data, reordered_model.encoder.layers[0].mlp.linear1.weight.data), "Loaded model should not be equal to original model"
         start_time = time.time()
         top1_acc, top5_acc = evaluate_model(reordered_model, test_loader, device)
         end_time = time.time()                            
@@ -373,27 +384,44 @@ def evaluate_loss_dict(loss_dict_file):
         results_df = pd.concat([new_results, results_df], ignore_index=True)
         results_df.to_csv(results_file, index=False)
 
+@torch.no_grad()
 def evaluate_weights(weight_path):    
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    og_model = init_vit_model().to(device)
-
-    results_file = 'results/evaluation_results.csv'
-    results_df, current_run = get_logging_df()
-
-    reordered_model = VisionTransformer(
-        image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
-        num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
-        num_classes=1000, dropout=0.0, m_list=None
-    ).to(device)
-    reordered_model.load_state_dict(torch.load(weight_path))
-
-    # Load data
     test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2)
-    for pruning_rate in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6]:
-        m_list_uniform = [int(3072 * (1 - pruning_rate))] * NUM_LAYERS
+
+    if '4096' in weight_path:
+        og_model = init_vit_l_16().to(device)
+        results_file = 'results/evaluation_l_model.csv'
+        reordered_model = init_vit_l_16().to(device)
+
+    elif '5120' in weight_path:
+        og_model = init_vit_h_14().to(device)
+        results_file = 'results/evaluation_h_model.csv'
+        reordered_model = init_vit_h_14().to(device)
+        test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2, model='vit_h_14')
+    else:
+        og_model = init_vit_model().to(device)
+        results_file = 'results/evaluation_results.csv'
+        reordered_model = init_vit_model().to(device)
+    
+    results_df, current_run = get_logging_df(results_file)
+    mlp_dim = reordered_model.encoder.layers[0].mlp.linear1.weight.shape[0]
+    print("\tThe MLP dimension is", mlp_dim)
+    reordered_weights = torch.load(weight_path)
+    # Check mlp dimension of weights
+    print("\tThe MLP dimension of the loaded weights is", reordered_weights['encoder.layers.encoder_layer_0.mlp.linear1.weight'].shape)
+    reordered_model.load_state_dict(torch.load(weight_path))
+    # assert not torch.equal(og_model.encoder.layers[0].mlp.linear1.weight.data[:3], reordered_model.encoder.layers[0].mlp.linear1.weight.data[:3]), "Loaded model should not be equal to original model"
+    del og_model
+    # Load data
+
+    num_layers = len(reordered_model.encoder.layers)
+
+    for pruning_rate in [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]:
+        m_list_uniform = [int(mlp_dim * (1 - pruning_rate))] * num_layers
         reordered_model.update_m_list(m_list_uniform)
+        # eval_model = torch.compile(reordered_model)
         
-        assert not torch.equal(og_model.encoder.layers[0].mlp.linear1.weight.data, reordered_model.encoder.layers[0].mlp.linear1.weight.data), "Loaded model should not be equal to original model"
         start_time = time.time()
         top1_acc, top5_acc = evaluate_model(reordered_model, test_loader, device)
         end_time = time.time()                            
@@ -402,12 +430,57 @@ def evaluate_weights(weight_path):
             'pruning_rate': [pruning_rate],
             'top1_accuracy': [top1_acc],
             'top5_accuracy': [top5_acc],
-            'strategy': 'layer wise pruning btf and ftb for param and input gradients',
+            'strategy': 'weight grads iter',
             'sample_size': 8192,
             'evaluation_time': [end_time - start_time],
             'loss_file': weight_path,
-            'descending': False,
+            'descending': True,
             'pruning_order': 'btf' if 'btf' in weight_path else 'ftb'
+        })
+
+        results_df = pd.concat([new_results, results_df], ignore_index=True)
+        results_df.to_csv(results_file, index=False)
+
+@torch.no_grad()
+def evaluate_huge_weights(weight_path):    
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    results_file = 'results/evaluation_results.csv'
+    results_df, current_run = get_logging_df(results_file)
+
+    model = init_vit_h_14().to(device)
+    mlp_dim = model.encoder.layers[0].mlp.linear1.weight.shape[0]
+    print(mlp_dim)
+    model.load_state_dict(torch.load(weight_path))
+
+    num_layers = len(model.encoder.layers)
+    descending = None
+    # model = permute_weights_based_on_loss(torch.load("losses/vit_h_14_gradient_importance_8192_samples.pth"), og_model, descending=descending)
+    # assert not torch.equal(model.encoder.layers[0].mlp.linear1.weight[:3], og_model.encoder.layers[0].mlp.linear1.weight[:3]), "Model should not be equal to original model"
+    # del og_model
+    # Load data
+    test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2, model='vit_h_14')
+
+    for pruning_rate in [0.1, 0.2, 0.3, 0.4, 0.5]:
+        print(f"Pruning rate: {pruning_rate}")
+        m_list_uniform = [int(mlp_dim * (1 - pruning_rate))] * num_layers
+        model.update_m_list(m_list_uniform)
+        eval_model = torch.compile(model)
+        
+        # assert not torch.equal(og_model.encoder.layers[0].mlp.linear1.weight.data, reordered_model.encoder.layers[0].mlp.linear1.weight.data), "Loaded model should not be equal to original model"
+        start_time = time.time()
+        top1_acc, top5_acc = evaluate_model(eval_model, test_loader, device)
+        end_time = time.time()                            
+        new_results = pd.DataFrame({
+            'run': [current_run],
+            'pruning_rate': [pruning_rate],
+            'top1_accuracy': [top1_acc],
+            'top5_accuracy': [top5_acc],
+            'strategy': 'gradient iter for vith14 model',
+            'sample_size': None,
+            'evaluation_time': [end_time - start_time],
+            'loss_file': weight_path,
+            'descending': descending,
+            'pruning_order': None
         })
 
         results_df = pd.concat([new_results, results_df], ignore_index=True)
@@ -466,27 +539,32 @@ def iterative_eval():
 if __name__ == "__main__":
     argparser = argparse.ArgumentParser()
     argparser.add_argument("--method", choices=["kfac", "magnitude", "random", "compare", "loss_dict", "iter", "weights", "weights_per_layer"], help="Select the method to use")
-    print("parsing args")
+    # print("parsing args")
     args = argparser.parse_args()
-    if args.method == "kfac":
-        kfac_sample_count_experiment()
-    elif args.method == "magnitude":
-        magnitude_based_evaluation()
-    elif args.method == "random":
-        for seed in [1,2,3,4,5]:
-            get_baseline(seed=seed)
-    elif args.method == "compare":
-        compare_mat_to_orig()
-    elif args.method == "loss_dict":
-        for loss_dict in ["kfac_1000_samples.pth", "kfac_10000_samples.pth"]:
-            evaluate_loss_dict(f"losses/{loss_dict}")
-    elif args.method == "iter":
-        iterative_eval()
-    elif args.method == "weights":
-        for weight_path in ["weights/vit_b_16_mat_pruned_per_layer_inp_grad_btf.pth", "weights/vit_b_16_mat_pruned_per_layer_inp_grad_ftb.pth", "weights/vit_b_16_mat_pruned_per_layer_param_grad_btf.pth", "weights/vit_b_16_mat_pruned_per_layer_param_grad_ftb.pth"]:
-            evaluate_weights(weight_path)
-    elif args.method == "weights_per_layer":
-        evaluate_layers("weights/vit_b_16_mat_pruned_per_layer_inp_grad_btf.pth")
-    else:
-        print("Please specify a method to evaluate.")
-        exit(1)
+    # if args.method == "kfac":
+    #     kfac_sample_count_experiment()
+    # elif args.method == "magnitude":
+    #     magnitude_based_evaluation()
+    # elif args.method == "random":
+    #     for seed in [1,2,3,4,5]:
+    #         get_baseline(seed=seed)
+    # elif args.method == "compare":
+    #     compare_mat_to_orig()
+    # elif args.method == "loss_dict":
+    #     for loss_dict in ["kfac_1000_samples.pth", "kfac_10000_samples.pth"]:
+    #         evaluate_loss_dict(f"losses/{loss_dict}")
+    # elif args.method == "iter":
+    #     iterative_eval()
+    # elif args.method == "weights":
+    #     for weight_path in ["weights/vit_b_16_mat_pruned_per_layer_inp_grad_btf.pth", "weights/vit_b_16_mat_pruned_per_layer_inp_grad_ftb.pth", "weights/vit_b_16_mat_pruned_per_layer_param_grad_btf.pth", "weights/vit_b_16_mat_pruned_per_layer_param_grad_ftb.pth"]:
+    #         evaluate_weights(weight_path)
+    # elif args.method == "weights_per_layer":
+    #     evaluate_layers("weights/vit_b_16_mat_pruned_per_layer_inp_grad_btf.pth")
+    # else:
+    #     print("Please specify a method to evaluate.")
+    #     exit(1) 
+    # evaluate_huge_weights("weights/vit_5120_kfac.pth")
+    # evaluate_weights("weights/vit_4096_mat_grad_iter_acc.pth")
+    # evaluate_weights("weights/vit_4096_kfac.pth")
+    # evaluate_weights("weights/vit_5120_kfac.pth")
+    evaluate_loss_dict("losses/kfac_10000_samples.pth", init_vit_model(), results_file='results/evaluation_results.csv')
