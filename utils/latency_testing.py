@@ -26,7 +26,7 @@ def average_profiler_results(profiler_outputs):
 def measure_latency(model, data_loader, device, runs=5, compile_mode='reduce_overhead', dynamic=False):
     print("Compiling model...")
     torch._dynamo.reset()
-    compiled_model = torch.compile(model, mode="reduce-overhead")
+    compiled_model = torch.compile(model, mode=compile_mode)
     latencies = []
     model.eval()
     with torch.no_grad():
@@ -89,10 +89,7 @@ if __name__ == '__main__':
 
     results_list = []
     results_file = 'results/model_performance_metrics.csv'
-    try:
-        results_df = pd.read_csv(results_file)
-    except FileNotFoundError:
-        results_df = pd.DataFrame(columns=['Model', 'Pruning Rate', 'Latency (ms)', 'FLOPs', 'Activation Memory (MB)', 'Dynamic', 'Compile Mode', 'Speedup (%)', 'Memory Reduction (%)'])
+    results_df = pd.DataFrame(columns=['Model', 'Pruning Rate', 'Latency (ms)', 'FLOPs', 'Activation Memory (MB)', 'Dynamic', 'Compile Mode', 'Speedup (%)', 'Memory Reduction (%)'])
 
     for model_name, (model, img_size) in models.items():
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")

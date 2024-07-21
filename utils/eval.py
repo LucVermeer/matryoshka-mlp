@@ -14,6 +14,8 @@ from utils.kfac import init_vit_model
 from torchvision.models import vit_b_16, ViT_B_16_Weights
 from models.vit_h_14 import init_vit_h_14
 from models.vit_l_16 import init_vit_l_16
+import torch._dynamo
+
 
 NUM_LAYERS = 12
 IMAGE_SIZE = 224
@@ -29,6 +31,8 @@ logging.basicConfig(
 @torch.no_grad()
 def evaluate_model(model, test_loader, device):
     model.eval()
+    torch._dynamo.reset()
+    model = torch.compile(model)
     correct_top1 = 0
     correct_top5 = 0
     total = 0
