@@ -7,17 +7,21 @@ first linear layer of the MLP)
 import torch
 from utils.kfac import init_vit_model
 from utils.data import load_data
+from models.vit_h_14 import init_vit_h_14
+from models.vit_l_16 import init_vit_l_16
 
 # Constants
 NUM_LAYERS = 12
 IMAGE_SIZE = 224
 BATCH_SIZE = 128
 FEATURE_SIZE = 3072
-
+FIRST = True
 
 def hook_fn(layer_no):
     def hook(module, input, output):
-        print(f"Input dimensions: {input.shape}")
+        if FIRST:
+            print(f"Input dimensions: {input[0].shape}")
+            FIRST = False
         activations = input[0].detach().abs()  # Use absolute value of activations
         if 'joint' in neuron_importance_dict[f"FF_{layer_no}"]:
             # Accumulate activations
@@ -56,23 +60,29 @@ def model_run(model, trainloader):
 
 if __name__ == '__main__':
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = init_vit_model().to(device)
-    neuron_importance_dict = {f"FF_{layer_no}": {} for layer_no, _ in enumerate(model.encoder.layers)}
-    print(neuron_importance_dict)
-    # Load the data
-    batch_size = 128
-    total = 5000
-    train_loader = load_data(IMAGE_SIZE, batch_size=batch_size, batches=total//batch_size, mode='train')
+    for model in [init_vit_model(), init_vit_l_16(), init_vit_h_14()]:
+        FIRST = True
+        model = model.to(device)
+        hidden_dim = model.encoder.layers[0].mlp.linear1.weight.shape[0]
+        print(f"calculating for model with hidden dim {hidden_dim}")
+        neuron_importance_dict = {f"FF_{layer_no}": {} for layer_no, _ in enumerate(model.encoder.layers)}
+        # print(neuron_importance_dict)
+        # Load the datab 
+        batch_size = 2
+        total = 8192
+        if hidden_dim == 5120:
+            model_type = 'vit_h_14'
+        else:
+            model_type = 'vit_b_16' # Image size is same for vit-l-16 model
+        train_loader = load_data(IMAGE_SIZE, batch_size=batch_size, batches=total//batch_size, mode='train', model=model_type)
 
-    hooks = registering_hooks(model)
+        hooks = registering_hooks(model)
 
-    # Run the model
-    model_run(model, train_loader)
+        # Run the model
+        model_run(model, train_loader)
 
-    for layer_no, data in neuron_importance_dict.items():
-        print(f"Layer {layer_no}: Mean activations size {data['joint'].shape}")
+        for layer_no, data in neuron_importance_dict.items():
+            print(f"Layer {layer_no}: Mean activations size {data['joint'].shape}")
 
-    torch.save(neuron_importance_dict, f"losses/magnitude_{total}_samples.pth")
-    print("Dict saved")
-    torch.load(f"losses/magnitude_{total}_samples.pth")
-    print("Dict loaded")
+        torch.save(neuron_importance_dict, f"losses/vit_{hidden_dim}_magnitude_{total}_samples.pth")
+        print("Dict saved")

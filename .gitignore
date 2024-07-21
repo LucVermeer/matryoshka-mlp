@@ -7,3 +7,4 @@ vit_surgeon/
 utils/secrets.py
 wandb/
 losses/
+output_archive/

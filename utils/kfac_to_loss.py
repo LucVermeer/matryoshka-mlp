@@ -1,7 +1,7 @@
 # Add the project root to the python path
 from vit_surgeon.pruner import Pruner
 from vit_surgeon.utils import inv
-from vit_surgeon.curvature import KFAC
+from utils.curvature import KFAC
 from collections import defaultdict
 import torch
 
@@ -16,6 +16,7 @@ def calculate_loss(curvature, mods):
         else:
             structure = 'row'
         print(f"Computing {structure} losses for layer {layer_i + 1} / {len(mods)}.")
+        print(curvature[mod])
         pruner = Pruner(mod, curvature[mod], eigenfix=False)
         W, G, A, diagonal, _, _ = pruner.WGA()
         G = [Gi.to(W.device) for Gi in G]
@@ -43,18 +44,20 @@ def calculate_loss(curvature, mods):
             )
         
         losses[f"FF_{int(layer_i/2)}"][structure] = loss
+    hidden_dim = mods[0].weight.shape[0]
+    print(f"Hidden dim: {hidden_dim}")
     for key in losses.keys():
         losses[key]['joint'] = 0
         for k, v in losses[key].items():
-            losses[key]['joint'] += v[:3072] # omit the bias
+            losses[key]['joint'] += v[:hidden_dim] # omit the bias
     return losses
 
 
 
 if __name__ == '__main__':
-    for sample_size in [1, 10, 100, 1000, 10000]:
-        curvature = torch.load(f'binaries/curvature_train_{str(sample_size)}_samples.pth')
-        mods = curvature.to_hook
-        losses = calculate_loss(curvature, mods)
-        torch.save(losses, f"losses/kfac_{str(sample_size)}_samples.pth")
+    curvature = torch.load('binaries/curvature_train_10000_samples.pth')
+    mods = curvature.to_hook
+    losses = calculate_loss(curvature, mods)
+    print(f"Shape of losses: {losses['FF_0']['joint'].shape}")
+    torch.save(losses, "losses/vit_4096_kfac_8092_samples.pth")
 

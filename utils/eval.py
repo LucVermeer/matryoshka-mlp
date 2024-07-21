@@ -341,7 +341,13 @@ def magnitude_based_evaluation():
 
             results_df = pd.concat([new_results, results_df], ignore_index=True)
             results_df.to_csv(results_file, index=False)
-    
+
+def compare_model_weights(og_model, reordered_model):
+    for (name1, param1), (name2, param2) in zip(og_model.named_parameters(), reordered_model.named_parameters()):
+        if param1.size() != param2.size():
+            print(f"Mismatch found: {name1} vs {name2} -> {param1.size()} != {param2.size()}")
+            return False
+    return True    
     
 @torch.no_grad()
 def evaluate_loss_dict(loss_dict_file, og_model, results_file='results/evaluation_results.csv'):
@@ -355,15 +361,20 @@ def evaluate_loss_dict(loss_dict_file, og_model, results_file='results/evaluatio
     loss_dict = torch.load(loss_dict_file)
 
     descending = True # False is 'worst' neurons
+    hidden_dim = og_model.encoder.layers[0].mlp.linear1.weight.shape[0]
+    print("\tThe MLP dimension is", hidden_dim)
 
     reordered_model = permute_weights_based_on_loss(loss_dict, og_model, descending=descending)
     num_layers = len(reordered_model.encoder.layers)
-    assert not torch.equal(og_model.encoder.layers[0].mlp.linear1.weight.data, reordered_model.encoder.layers[0].mlp.linear1.weight.data), "Loaded model should not be equal to original model"
+    assert not torch.equal(og_model.encoder.layers[0].mlp.linear1.weight.data, reordered_model.encoder.layers[0].mlp.linear1.weight.data), "Loaded model weight should not have same order to original model"
+    assert compare_model_weights(og_model, reordered_model), "Model weights should be the same size"
 
     # Load data
     test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2)
-    for pruning_rate in [0.1, 0.2, 0.3, 0.4, 0.5]:
-        m_list_uniform =[int(3072 * (1 - pruning_rate))] * num_layers
+    if hidden_dim == 5120:
+        test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2, model='vit_h_14')
+    for pruning_rate in [0.0, 0.1, 0.2, 0.3, 0.4]:
+        m_list_uniform =[int(hidden_dim * (1 - pruning_rate))] * num_layers
         reordered_model.update_m_list(m_list_uniform)
         
         start_time = time.time()
@@ -565,6 +576,7 @@ if __name__ == "__main__":
     #     exit(1) 
     # evaluate_huge_weights("weights/vit_5120_kfac.pth")
     # evaluate_weights("weights/vit_4096_mat_grad_iter_acc.pth")
-    # evaluate_weights("weights/vit_4096_kfac.pth")
+    # evaluate_weights("weights/vit_4096_mat_weights_grad_iter.pth")
     # evaluate_weights("weights/vit_5120_kfac.pth")
-    evaluate_loss_dict("losses/kfac_10000_samples.pth", init_vit_model(), results_file='results/evaluation_results.csv')
+    evaluate_loss_dict("losses/vit_3072_magnitude_8192_samples.pth", init_vit_model(), results_file='results/evaluation_results.csv')
+    # evaluate_loss_dict("losses/vit_5120_magnitude_8192_samples.pth", init_vit_h_14(), results_file='results/evaluation_h_model.csv')

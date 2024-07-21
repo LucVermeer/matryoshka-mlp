@@ -2,7 +2,7 @@
 
 #SBATCH --partition=gpu
 #SBATCH --gpus=1
-#SBATCH --job-name=kfac_importance_scores
+#SBATCH --job-name=kfac2loss
 #SBATCH --ntasks=1
 #SBATCH --cpus-per-task=18
 #SBATCH --time=00:30:00
@@ -14,7 +14,5 @@ module load Anaconda3/2022.05
 
 cd $HOME/matryoshka-thesis
 source activate vit_env
-
-pip install pynvml
 
 srun python -m utils.kfac_to_loss

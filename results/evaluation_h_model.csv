@@ -1,6 +1,11 @@
 run,pruning_rate,top1_accuracy,top5_accuracy,strategy,sample_size,evaluation_time,loss_file,descending,pruning_order,kfac_file
-6,0.5,0.11,0.63,weight grads iter,8192.0,921.2436990737915,weights/vit_5120_kfac.pth,True,ftb,
-6,0.4,0.11,0.63,weight grads iter,8192.0,982.0488812923431,weights/vit_5120_kfac.pth,True,ftb,
+7,0.5,0.97,3.84,kfac,8192,926.1778883934021,losses/vit_5120_magnitude_8192_samples.pth,True,,
+7,0.4,2.47,8.17,kfac,8192,985.9790093898773,losses/vit_5120_magnitude_8192_samples.pth,True,,
+7,0.3,7.69,21.18,kfac,8192,1048.3146834373474,losses/vit_5120_magnitude_8192_samples.pth,True,,
+7,0.2,20.2,41.26,kfac,8192,1109.5140364170074,losses/vit_5120_magnitude_8192_samples.pth,True,,
+7,0.1,81.24,96.38,kfac,8192,1185.3700938224792,losses/vit_5120_magnitude_8192_samples.pth,True,,
+6,0.5,0.11,0.63,weight grads iter,8192.0,921.2436990737916,weights/vit_5120_kfac.pth,True,ftb,
+6,0.4,0.11,0.63,weight grads iter,8192.0,982.0488812923433,weights/vit_5120_kfac.pth,True,ftb,
 6,0.3,0.11,0.63,weight grads iter,8192.0,1043.611788034439,weights/vit_5120_kfac.pth,True,ftb,
 6,0.2,0.11,0.63,weight grads iter,8192.0,1104.697378396988,weights/vit_5120_kfac.pth,True,ftb,
 6,0.1,0.11,0.63,weight grads iter,8192.0,1166.398205280304,weights/vit_5120_kfac.pth,True,ftb,
