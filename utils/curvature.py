@@ -697,7 +697,6 @@ def estimate_kfac_various_sample_sizes():
     model = init_vit_model()
 
     for batch_size, total in [(1, 1), (10, 10), (100, 100), (100, 1000), (100, 10000)]:
-        
         train_loader = load_data(IMAGE_SIZE, batch_size=batch_size, batches=total//batch_size, mode='train')
         start_time = time.time()
         kfac = KFAC(model, train_loader, fisher_samples=0, krank=1, use_iad=False)
@@ -710,16 +709,19 @@ def estimate_kfac_various_sample_sizes():
 
 if __name__ == '__main__':
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = init_vit_l_16().to(device)
+    model = init_vit_model().to(device)
     hidden_dim = model.encoder.layers[0].mlp.linear1.weight.shape[0]
-    batch_size = 8
-    total = 8092
+    batch_size = 2
+    total = 8192
     train_loader = load_data(IMAGE_SIZE, mode='train', batch_size=batch_size, batches=total//batch_size, model='vit_b_16')
     start_time = time.time()
-    kfac = KFAC(model, train_loader, fisher_samples=0, krank=1, use_iad=False, nsamples=batch_size)
+    kfac = KFAC(model, train_loader, fisher_samples=0, krank=1, use_iad=True, nsamples=batch_size) # Remove batch size ?
     end_time = time.time()
 
     #Save kfac   
     torch.save(kfac, f"binaries/vit_{hidden_dim}_kfac_{total}_samples.pth")
     print(f"Curvature saved for {total} samples")
     print(f"KFAC calculated in {end_time - start_time} seconds for {total} samples")
+    for mod, dict in kfac.curvature.items():
+        for key, t in dict.items():
+            print(mod, key, t.shape, torch.all(t == 0))
