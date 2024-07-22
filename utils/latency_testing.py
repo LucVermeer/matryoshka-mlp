@@ -23,15 +23,20 @@ def average_profiler_results(profiler_outputs):
     avg_time = sum(profiler_outputs) / len(profiler_outputs)
     return avg_time
 
-def measure_latency(model, data_loader, device, runs=5, compile_mode='reduce_overhead', dynamic=False):
+def measure_latency(model, data_loader, device, runs=5, compile_mode='reduce_overhead', dynamic=False, compiling=True):
     print("Compiling model...")
     torch._dynamo.reset()
-    compiled_model = torch.compile(model, mode=compile_mode)
+    warm_up_runs = 15
+    if compiling:
+        compiled_model = torch.compile(model, mode=compile_mode)
+    else:
+        warm_up_runs = 0
+        compiled_model = model
     latencies = []
     model.eval()
     with torch.no_grad():
-        for i in range(runs + 1):
-            if i == 0:
+        for i in range(runs + warm_up_runs):
+            if i < warm_up_runs:
                 # Warm-up run for compiler
                 for inputs, _ in data_loader:
                     inputs = inputs.to(device)
@@ -85,62 +90,63 @@ if __name__ == '__main__':
     }
     pruning_rates = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
     results_df = pd.DataFrame(columns=['Model', 'Pruning Rate', 'Latency (ms)', 'FLOPs', 'Activation Memory (MB)'])
-    runs_per_config = 50  # Number of runs per configuration for averaging
+    runs_per_config = 150  # Number of runs per configuration for averaging
 
     results_list = []
     results_file = 'results/model_performance_metrics.csv'
     results_df = pd.DataFrame(columns=['Model', 'Pruning Rate', 'Latency (ms)', 'FLOPs', 'Activation Memory (MB)', 'Dynamic', 'Compile Mode', 'Speedup (%)', 'Memory Reduction (%)'])
-
     for model_name, (model, img_size) in models.items():
         device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         model = model.to(device)
         test_loader = load_dummy_data(img_size)
         mlp_dim = model.encoder.layers[0].mlp.linear1.weight.shape[0]
         num_layers = len(model.encoder.layers)
+        compile_mode = 'default'
+        dynamic = False
         for pruning_rate in pruning_rates:
-            for dynamic in [False, True]:
-                for compile_mode in ['reduce-overhead', 'default', 'max-autotune']:
-                    m_list_uniform = [int(mlp_dim * (1 - pruning_rate))] * num_layers
-                    model.update_m_list(m_list_uniform)            
+            for compiling in [True, False]:
+                m_list_uniform = [int(mlp_dim * (1 - pruning_rate))] * num_layers
+                model.update_m_list(m_list_uniform)            
 
-                    # print("Measuring FLOPs...")
-                    # flops = measure_flops(model, img_size)
-                    # print(f"FLOPs for {model_name} with pruning rate {pruning_rate}: {flops}")
-                    flops = None
+                # print("Measuring FLOPs...")
+                # flops = measure_flops(model, img_size)
+                # print(f"FLOPs for {model_name} with pruning rate {pruning_rate}: {flops}")
+                flops = None
 
-                    print("Measuring activation memory...")
-                    activation_memory = measure_activation_memory(model, test_loader, device)
-                    print(f"Activation memory for {model_name} with pruning rate {pruning_rate}: {activation_memory} MB")
-                    
-                    print("Measuring latency...")
-                    latency = measure_latency(model, test_loader, device, runs_per_config, compile_mode, dynamic)
-                    print(f"Latency for {model_name} with pruning rate {pruning_rate}: {latency} ms")
+                print("Measuring activation memory...")
+                activation_memory = measure_activation_memory(model, test_loader, device)
+                print(f"Activation memory for {model_name} with pruning rate {pruning_rate}: {activation_memory} MB")
+                
+                print("Measuring latency...")
+                latency = measure_latency(model, test_loader, device, runs_per_config, compile_mode, dynamic, compiling)
+                print(f"Latency for {model_name} with pruning rate {pruning_rate}: {latency} ms")
 
-                    if pruning_rate == 0.0:
-                        baseline_latency = latency
-                        baseline_activation_memory = activation_memory
+                if pruning_rate == 0.0:
+                    baseline_latency = latency
+                    baseline_activation_memory = activation_memory
 
-                    speedup = 100 * (baseline_latency - latency) / baseline_latency if baseline_latency else 0
-                    memory_reduction = 100 * (baseline_activation_memory - activation_memory) / baseline_activation_memory if baseline_activation_memory else 0
+                speedup = 100 * (baseline_latency - latency) / baseline_latency if baseline_latency else 0
+                memory_reduction = 100 * (baseline_activation_memory - activation_memory) / baseline_activation_memory if baseline_activation_memory else 0
 
-                    # Round to 2 decimal places
-                    speedup = round(speedup, 2)
-                    memory_reduction = round(memory_reduction, 2)
+                # Round to 2 decimal places
+                speedup = round(speedup, 2)
+                memory_reduction = round(memory_reduction, 2)
 
-                    results_list.append({
-                        'Model': model_name,
-                        'Pruning Rate': pruning_rate,
-                        'Latency (ms)': latency,
-                        'FLOPs': flops,
-                        'Activation Memory (MB)': activation_memory,
-                        'Compile Mode': compile_mode,
-                        'Dynamic': dynamic,
-                        'Speedup (%)': speedup,
-                        'Memory Reduction (%)': memory_reduction
-                    })
-                    # Save results to a CSV file
-                    results_df = pd.DataFrame(results_list)
-                    # Add speedup and memory reduction column in percentages for same models
-                    
-                    results_df.to_csv('results/model_performance_metrics.csv', index=False)
+                results_list.append({
+                    'Model': model_name,
+                    'Pruning Rate': pruning_rate,
+                    'Latency (ms)': latency,
+                    'FLOPs': flops,
+                    'Activation Memory (MB)': activation_memory,
+                    'Compile Mode': compile_mode,
+                    'Dynamic': dynamic,
+                    'Speedup (%)': speedup,
+                    'Memory Reduction (%)': memory_reduction,
+                    'Compiling': compiling
+                })
+                # Save results to a CSV file
+                results_df = pd.DataFrame(results_list)
+                # Add speedup and memory reduction column in percentages for same models
+                
+                results_df.to_csv('results/model_performance_metrics.csv', index=False)
     print(results_df)
