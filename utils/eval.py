@@ -321,7 +321,7 @@ def magnitude_based_evaluation():
                 image_size=IMAGE_SIZE, patch_size=16, hidden_dim=768,
                 num_heads=12, num_layers=NUM_LAYERS, mlp_dim=3072,
                 num_classes=1000, dropout=0.0, m_list=m_list_uniform
-            ).to(device)
+            ).to(device) 
             model.load_state_dict(torch.load("weights/vit_b_16_mat.pth"))
             reordered_model = permute_weights_based_on_loss(loss_dict, model, descending=descending)
             
@@ -380,9 +380,11 @@ def evaluate_loss_dict(loss_dict_file, og_model, results_file='results/evaluatio
     for pruning_rate in [0.0, 0.1, 0.2, 0.3, 0.4]:
         m_list_uniform =[int(hidden_dim * (1 - pruning_rate))] * num_layers
         reordered_model.update_m_list(m_list_uniform)
-        
+
+        torch._dynamo.reset()
+        compiled_model = torch.compile(reordered_model)
         start_time = time.time()
-        top1_acc, top5_acc = evaluate_model(reordered_model, test_loader, device)
+        top1_acc, top5_acc = evaluate_model(compiled_model, test_loader, device)
         end_time = time.time()                            
         new_results = pd.DataFrame({
             'run': [current_run],
@@ -436,9 +438,10 @@ def evaluate_weights(weight_path):
         m_list_uniform = [int(mlp_dim * (1 - pruning_rate))] * num_layers
         reordered_model.update_m_list(m_list_uniform)
         # eval_model = torch.compile(reordered_model)
-        
+        torch._dynamo.reset() # Reset dynamo to recompile model
+        compiled_model = torch.compile(reordered_model)
         start_time = time.time()
-        top1_acc, top5_acc = evaluate_model(reordered_model, test_loader, device)
+        top1_acc, top5_acc = evaluate_model(compiled_model, test_loader, device)
         end_time = time.time()                            
         new_results = pd.DataFrame({
             'run': [current_run],
@@ -479,6 +482,7 @@ def evaluate_huge_weights(weight_path):
         print(f"Pruning rate: {pruning_rate}")
         m_list_uniform = [int(mlp_dim * (1 - pruning_rate))] * num_layers
         model.update_m_list(m_list_uniform)
+
         eval_model = torch.compile(model)
         
         # assert not torch.equal(og_model.encoder.layers[0].mlp.linear1.weight.data, reordered_model.encoder.layers[0].mlp.linear1.weight.data), "Loaded model should not be equal to original model"
@@ -582,5 +586,5 @@ if __name__ == "__main__":
     # evaluate_weights("weights/vit_4096_mat_grad_iter_acc.pth")
     # evaluate_weights("weights/vit_4096_mat_weights_grad_iter.pth")
     # evaluate_weights("weights/vit_5120_kfac.pth")
-    evaluate_loss_dict("losses/vit_3072_magnitude_8192_samples.pth", init_vit_model(), results_file='results/evaluation_results.csv')
-    # evaluate_loss_dict("losses/vit_5120_magnitude_8192_samples.pth", init_vit_h_14(), results_file='results/evaluation_h_model.csv')
+    # evaluate_loss_dict("losses/vit_3072_kfac_8192_samples.pth", init_vit_model(), results_file='results/evaluation_results.csv')
+    evaluate_loss_dict("losses/vit_4096_kfac_32768_samples.pth", init_vit_l_16(), results_file='results/evaluation_l_model.csv')
