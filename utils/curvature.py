@@ -17,6 +17,9 @@ import argparse
 import time
 from models.vit_h_14 import init_vit_h_14
 from models.vit_l_16 import init_vit_l_16
+# from vit_surgeon.pruner import Pruner
+from vit_surgeon.utils import inv
+from collections import defaultdict
 # Constants
 NUM_LAYERS = 12
 IMAGE_SIZE = 224
@@ -739,7 +742,7 @@ def calculate_loss(curvature, mods=None):
             structure, 
             curvature, 
             obd=False, 
-            use_diagonal=False, 
+            use_diagonal=True, 
             rank1cost=False, 
             damp_g=damp_g, 
             damp_a=damp_a, 
@@ -760,18 +763,15 @@ def calculate_loss(curvature, mods=None):
 
 if __name__ == '__main__':
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-    model = init_vit_l_16().to(device)
+    model = init_vit_h_14().to(device)
     hidden_dim = model.encoder.layers[0].mlp.linear1.weight.shape[0]
-    batch_size = 8
-    total = 8192 * 4
-    train_loader = load_data(IMAGE_SIZE, mode='train', batch_size=batch_size, batches=total//batch_size, model='vit_b_16')
+    batch_size = 2
+    total = 8192
+    train_loader = load_data(IMAGE_SIZE, mode='train', batch_size=batch_size, batches=total//batch_size, model='vit_h_14')
     start_time = time.time()
     kfac = KFAC(model, train_loader, fisher_samples=0, krank=1, use_iad=True, nsamples=batch_size) # Remove batch size ?
     end_time = time.time()
 
-    losses = calculate_loss(kfac)
-    print(f"Shape of losses: {losses['FF_0']['joint'].shape}")
-    torch.save(losses, f"losses/vit_{hidden_dim}_kfac_{8192}_samples.pth")
 
 
 
@@ -782,3 +782,6 @@ if __name__ == '__main__':
     for mod, dict in kfac.curvature.items():
         for key, t in dict.items():
             print(mod, key, t.shape, torch.all(t == 0))
+    losses = calculate_loss(kfac)
+    print(f"Shape of losses: {losses['FF_0']['joint'].shape}")
+    torch.save(losses, f"losses/vit_{hidden_dim}_kfac_{total}_samples.pth")

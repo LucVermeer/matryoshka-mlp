@@ -57,6 +57,7 @@ def get_embedding_dimension_per_layer(pruning_rate, loss_dict):
     all_losses.sort(reverse=False)
 
     percentile_index = int(len(all_losses) * (1 - pruning_rate))
+    print(f"Percentile index: {percentile_index}, length of all losses: {len(all_losses)}, pruning rate: {pruning_rate}")
     # percentile_index = min(percentile_index, MAX_HIDDEN_DIM)
     print(f"Percentile index: {percentile_index}")
     cutoff_loss_tuple = all_losses[percentile_index]
@@ -66,8 +67,8 @@ def get_embedding_dimension_per_layer(pruning_rate, loss_dict):
     for layer, data in loss_dict.items():
         neurons_to_prune_per_layer[layer] = sum(1 for loss in data["joint"] if loss < cutoff_loss)
     values = list(neurons_to_prune_per_layer.values())
-    expected_sum = int(3072 * 12 * (1 - pruning_rate))
-    assert abs(sum(values) - expected_sum) < 2, f"Using {sum(values)} neurons, expected {expected_sum} neurons for pruning rate {pruning_rate}"
+    # expected_sum = int(3072 * 12 * (1 - pruning_rate))
+    # assert abs(sum(values) - expected_sum) < 2, f"Using {sum(values)} neurons, expected {expected_sum} neurons for pruning rate {pruning_rate}"
     return values
 
 @torch.no_grad()
@@ -354,7 +355,8 @@ def compare_model_weights(og_model, reordered_model):
     return True    
     
 @torch.no_grad()
-def evaluate_loss_dict(loss_dict_file, og_model, results_file='results/evaluation_results.csv'):
+def evaluate_loss_dict(loss_dict_file, og_model, results_file='results/evaluation_results.csv', global_thresholding=False, descending=True):
+    print(f"Evaluating loss dict {loss_dict_file}")
     # loss_dict = torch.load(loss_dict_file)
     # Init model
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -364,7 +366,6 @@ def evaluate_loss_dict(loss_dict_file, og_model, results_file='results/evaluatio
 
     loss_dict = torch.load(loss_dict_file)
 
-    descending = True # False is 'worst' neurons
     hidden_dim = og_model.encoder.layers[0].mlp.linear1.weight.shape[0]
     print("\tThe MLP dimension is", hidden_dim)
 
@@ -377,14 +378,17 @@ def evaluate_loss_dict(loss_dict_file, og_model, results_file='results/evaluatio
     test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2)
     if hidden_dim == 5120:
         test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2, model='vit_h_14')
-    for pruning_rate in [0.0, 0.1, 0.2, 0.3, 0.4]:
-        m_list_uniform =[int(hidden_dim * (1 - pruning_rate))] * num_layers
+    for pruning_rate in [0.1, 0.2, 0.3, 0.4]:
+        if global_thresholding:
+            m_list_uniform = get_embedding_dimension_per_layer(pruning_rate, loss_dict)
+        else:
+            m_list_uniform =[int(hidden_dim * (1 - pruning_rate))] * num_layers
         reordered_model.update_m_list(m_list_uniform)
 
-        torch._dynamo.reset()
-        compiled_model = torch.compile(reordered_model)
+        # torch._dynamo.reset()
+        # compiled_model = torch.compile(reordered_model)
         start_time = time.time()
-        top1_acc, top5_acc = evaluate_model(compiled_model, test_loader, device)
+        top1_acc, top5_acc = evaluate_model(reordered_model, test_loader, device)
         end_time = time.time()                            
         new_results = pd.DataFrame({
             'run': [current_run],
@@ -395,14 +399,15 @@ def evaluate_loss_dict(loss_dict_file, og_model, results_file='results/evaluatio
             'sample_size': loss_dict_file.split("_")[-2],
             'evaluation_time': [end_time - start_time],
             'loss_file': loss_dict_file,
-            'descending': descending
+            'descending': descending,
+            'thresholding': 'global' if global_thresholding else 'local'
         })
 
         results_df = pd.concat([new_results, results_df], ignore_index=True)
         results_df.to_csv(results_file, index=False)
 
 @torch.no_grad()
-def evaluate_weights(weight_path):    
+def evaluate_weights(weight_path, random_reordering=False):    
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     test_loader = load_data(IMAGE_SIZE, mode='val', subset_percent=0.2)
 
@@ -431,6 +436,9 @@ def evaluate_weights(weight_path):
     # assert not torch.equal(og_model.encoder.layers[0].mlp.linear1.weight.data[:3], reordered_model.encoder.layers[0].mlp.linear1.weight.data[:3]), "Loaded model should not be equal to original model"
     del og_model
     # Load data
+    if random_reordering:
+        rand_int = torch.randint(0, 10000, (1,)).item()
+        reordered_model = get_randomly_ordered_weights(reordered_model, seed=rand_int)
 
     num_layers = len(reordered_model.encoder.layers)
 
@@ -438,17 +446,17 @@ def evaluate_weights(weight_path):
         m_list_uniform = [int(mlp_dim * (1 - pruning_rate))] * num_layers
         reordered_model.update_m_list(m_list_uniform)
         # eval_model = torch.compile(reordered_model)
-        torch._dynamo.reset() # Reset dynamo to recompile model
-        compiled_model = torch.compile(reordered_model)
+        # torch._dynamo.reset() # Reset dynamo to recompile model
+        # compiled_model = torch.compile(reordered_model)
         start_time = time.time()
-        top1_acc, top5_acc = evaluate_model(compiled_model, test_loader, device)
+        top1_acc, top5_acc = evaluate_model(reordered_model, test_loader, device)
         end_time = time.time()                            
         new_results = pd.DataFrame({
             'run': [current_run],
             'pruning_rate': [pruning_rate],
             'top1_accuracy': [top1_acc],
             'top5_accuracy': [top5_acc],
-            'strategy': 'weight grads iter',
+            'strategy': 'random' if random_reordering else 'gradient iter',
             'sample_size': 8192,
             'evaluation_time': [end_time - start_time],
             'loss_file': weight_path,
@@ -586,5 +594,14 @@ if __name__ == "__main__":
     # evaluate_weights("weights/vit_4096_mat_grad_iter_acc.pth")
     # evaluate_weights("weights/vit_4096_mat_weights_grad_iter.pth")
     # evaluate_weights("weights/vit_5120_kfac.pth")
-    # evaluate_loss_dict("losses/vit_3072_kfac_8192_samples.pth", init_vit_model(), results_file='results/evaluation_results.csv')
-    evaluate_loss_dict("losses/vit_4096_kfac_32768_samples.pth", init_vit_l_16(), results_file='results/evaluation_l_model.csv')
+    # evaluate_loss_dict("losses/vit_3072_kfac_8192_samples.pth", init_vit_model(), results_file='results/evaluation_results.csv', global_thresholding=True)
+
+    # evaluate_loss_dict("losses/vit_4096_gradient_importance_8192_samples.pth", init_vit_l_16(), results_file='results/evaluation_l_model.csv')
+    evaluate_loss_dict("losses/vit_3072_gradient_importance_8192_samples.pth", init_vit_model(), results_file='results/evaluation_results.csv', global_thresholding=True)
+    # evaluate_loss_dict("losses/vit_5120_kfac_8192_samples.pth", init_vit_h_14(), results_file='results/evaluation_h_model.csv')
+    # Get random baseline
+    # runs = 10
+    # for _ in range(runs):
+        # evaluate_weights("weights/vit_3072_mat_grad_iter_acc.pth", random_reordering=True)
+        # evaluate_weights("weights/vit_4096_mat_grad_iter_acc.pth", random_reordering=True)
+        # evaluate_weights("weights/vit_5120_mat_grad_iter_acc.pth", random_reordering=True)
