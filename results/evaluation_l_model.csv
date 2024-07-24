@@ -1,6 +1,4 @@
 run,pruning_rate,top1_accuracy,top5_accuracy,strategy,sample_size,evaluation_time,loss_file,descending,pruning_order,thresholding,kfac_file
-15,0.1,76.13,92.61,random,8192,164.21421885490417,weights/vit_4096_mat_grad_iter_acc.pth,True,ftb,,
-15,0.0,76.34,92.71,random,8192,184.7777361869812,weights/vit_4096_mat_grad_iter_acc.pth,True,ftb,,
 14,0.4,22.17,40.58,kfac,8192,144.81888365745544,losses/vit_4096_gradient_importance_8192_samples.pth,True,,local,
 14,0.3,25.3,44.46,kfac,8192,147.98051166534424,losses/vit_4096_gradient_importance_8192_samples.pth,True,,local,
 14,0.2,27.46,47.24,kfac,8192,152.98107028007507,losses/vit_4096_gradient_importance_8192_samples.pth,True,,local,

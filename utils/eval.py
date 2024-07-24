@@ -597,7 +597,7 @@ if __name__ == "__main__":
     # evaluate_loss_dict("losses/vit_3072_kfac_8192_samples.pth", init_vit_model(), results_file='results/evaluation_results.csv', global_thresholding=True)
 
     # evaluate_loss_dict("losses/vit_4096_gradient_importance_8192_samples.pth", init_vit_l_16(), results_file='results/evaluation_l_model.csv')
-    evaluate_loss_dict("losses/vit_3072_gradient_importance_8192_samples.pth", init_vit_model(), results_file='results/evaluation_results.csv', global_thresholding=True)
+    # evaluate_loss_dict("losses/vit_3072_gradient_importance_8192_samples.pth", init_vit_model(), results_file='results/evaluation_results.csv', global_thresholding=True)
     # evaluate_loss_dict("losses/vit_5120_kfac_8192_samples.pth", init_vit_h_14(), results_file='results/evaluation_h_model.csv')
     # Get random baseline
     # runs = 10
