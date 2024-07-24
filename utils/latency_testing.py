@@ -26,7 +26,7 @@ def average_profiler_results(profiler_outputs):
 def measure_latency(model, data_loader, device, runs=5, compile_mode='reduce_overhead', dynamic=False, compiling=True):
     print("Compiling model...")
     torch._dynamo.reset()
-    warm_up_runs = 15
+    warm_up_runs = 100
     if compiling:
         compiled_model = torch.compile(model, mode=compile_mode)
     else:
@@ -90,7 +90,7 @@ if __name__ == '__main__':
     }
     pruning_rates = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5]
     results_df = pd.DataFrame(columns=['Model', 'Pruning Rate', 'Latency (ms)', 'FLOPs', 'Activation Memory (MB)'])
-    runs_per_config = 150  # Number of runs per configuration for averaging
+    runs_per_config = 900  # Number of runs per configuration for averaging
 
     results_list = []
     results_file = 'results/model_performance_metrics.csv'

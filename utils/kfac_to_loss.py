@@ -5,7 +5,9 @@ from utils.curvature import KFAC
 from collections import defaultdict
 import torch
 
-def calculate_loss(curvature, mods):
+
+def calculate_loss(curvature, mods=None):
+    mods = curvature.to_hook
     damp_g = 0.01
     damp_a = 0.01
     losses = defaultdict(dict)
@@ -34,8 +36,8 @@ def calculate_loss(curvature, mods):
             diagonal, 
             structure, 
             curvature, 
-            obd=True, 
-            use_diagonal=False, 
+            obd=False, 
+            use_diagonal=True, 
             rank1cost=False, 
             damp_g=damp_g, 
             damp_a=damp_a, 
@@ -55,9 +57,12 @@ def calculate_loss(curvature, mods):
 
 
 if __name__ == '__main__':
-    curvature = torch.load('binaries/curvature_train_10000_samples.pth')
-    mods = curvature.to_hook
-    losses = calculate_loss(curvature, mods)
-    print(f"Shape of losses: {losses['FF_0']['joint'].shape}")
-    torch.save(losses, "losses/vit_4096_kfac_8092_samples.pth")
+    hidden_dim = 4096
+    samples = 8192
+    for hidden_dim in [5120]:
+        curvature = torch.load(f'binaries/vit_{hidden_dim}_kfac_{samples}_samples.pth')
+        mods = curvature.to_hook
+        losses = calculate_loss(curvature, mods)
+        print(f"Shape of losses: {losses['FF_0']['joint'].shape}")
+        torch.save(losses, f"losses/vit_{hidden_dim}_kfac_{samples}_samples.pth")
 
