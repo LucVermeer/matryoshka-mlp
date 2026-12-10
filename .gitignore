@@ -1,7 +1,6 @@
-**/__pycache__/
-# Ignore weights
+__pycache__/
+.venv/
+.ipynb_checkpoints/
 weights/
-**.out
 binaries/
 losses/
-vit_surgeon/

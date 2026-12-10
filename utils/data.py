@@ -1,112 +1,37 @@
-import os
-import random
-import xml.etree.ElementTree as ET
+"""Load ImageNet validation data and reproduce the saved calibration split."""
+
 from pathlib import Path
-from typing import Iterable, Tuple
 
-import torch
-from PIL import Image
-from torch.utils.data import DataLoader, Dataset
-from torchvision import transforms
-
-from utils.settings import CLASSES_FILE, DATA_PATH, IMAGE_SIZE, LABEL_PATH
+from torch.utils.data import DataLoader, Subset
+from torchvision.datasets import ImageFolder, ImageNet
+from torchvision.models import ViT_B_16_Weights
 
 
-class DummyDataset(Dataset):
-    def __init__(self, num_samples: int, image_size: int, num_classes: int):
-        self.num_samples = num_samples
-        self.image_size = image_size
-        self.num_classes = num_classes
+def imagenet_split(root, manifest):
+    transform = ViT_B_16_Weights.IMAGENET1K_V1.transforms()
+    val = root / "val"
+    if val.is_dir() and any(path.is_dir() for path in val.iterdir()):
+        validation = ImageFolder(val, transform=transform)
+    else:
+        validation = ImageNet(root, split="val", transform=transform)
+    if len(validation) != 50_000 or len(validation.classes) != 1000:
+        raise ValueError("Expected the 50,000 ImageNet validation images and 1,000 classes")
 
-    def __len__(self):
-        return self.num_samples
-
-    def __getitem__(self, idx):
-        # Generate a random image (3 channels for RGB)
-        image = torch.randn(3, self.image_size, self.image_size)
-        # Generate a random label
-        label = random.randint(0, self.num_classes - 1)
-        return image, label
-
-
-def load_dummy_data(
-    image_size: int, num_classes: int, subset_percent: float = 0.01, batch_size: int = 1
-) -> DataLoader:
-    """Return a small synthetic dataloader to sanity-check the pipeline."""
-    dummy_dataset_size = 500
-
-    # Calculate subset size
-    subset_size = int(dummy_dataset_size * subset_percent)
-
-    # Create a dummy dataset
-    dummy_dataset = DummyDataset(subset_size, image_size, num_classes)
-
-    # Create a DataLoader for the dummy dataset
-    dummy_loader = DataLoader(dummy_dataset, batch_size=batch_size, shuffle=False)
-    return dummy_loader
+    by_name = {Path(path).name: i for i, (path, _) in enumerate(validation.samples)}
+    calibration_names = manifest.read_text(encoding="utf-8").splitlines()
+    if len(by_name) != len(validation):
+        raise ValueError("ImageNet validation filenames must be unique")
+    if len(calibration_names) != 8192 or len(set(calibration_names)) != 8192:
+        raise ValueError("The calibration manifest must contain 8,192 unique filenames")
+    missing = [name for name in calibration_names if name not in by_name]
+    if missing:
+        raise ValueError(f"Missing calibration image: {missing[0]}")
+    calibration = [by_name[name] for name in calibration_names]
+    selected = set(calibration)
+    evaluation = [i for i in range(len(validation)) if i not in selected]
+    return Subset(validation, calibration), Subset(validation, evaluation)
 
 
-def parse_xml_label(xml_file):
-    tree = ET.parse(xml_file)
-    root = tree.getroot()
-    object = root.find("object")
-    label = object.find("name").text
-    return label
-
-
-def load_class_index_mapping(classes_file):
-    with open(classes_file, "r") as file:
-        lines = file.readlines()
-    return {line.split()[0]: idx for idx, line in enumerate(lines)}
-
-
-class CustomImageNetDataset(torch.utils.data.Dataset):
-    def __init__(self, data_path: Path, label_path: Path, classes_file: Path, transform=None):
-        self.data_path = data_path
-        self.label_path = label_path
-        self.transform = transform
-        self.data = os.listdir(data_path)
-        self.label_mapping = load_class_index_mapping(classes_file)
-
-    def __len__(self):
-        return len(self.data)
-
-    def __getitem__(self, idx):
-        img_name = self.data[idx]
-        img_path = os.path.join(self.data_path, img_name)
-        img = Image.open(img_path).convert("RGB")
-
-        xml_path = os.path.join(self.label_path, img_name.replace(".JPEG", ".xml"))
-        label_wordnet_id = parse_xml_label(xml_path)
-        label = self.label_mapping[label_wordnet_id]
-
-        if self.transform:
-            img = self.transform(img)
-
-        return img, label
-
-
-def load_data(
-    image_size: int,
-    classes_file: Path = CLASSES_FILE,
-    subset_percent: float = 0.1,
-    batch_size: int = 64,
-) -> DataLoader:
-    """Load a subset of ImageNet-val for evaluation."""
-    transform = transforms.Compose(
-        [
-            transforms.Resize((image_size, image_size)),
-            transforms.ToTensor(),
-        ]
-    )
-
-    full_dataset = CustomImageNetDataset(DATA_PATH, LABEL_PATH, classes_file, transform)
-
-    subset_size = int(len(full_dataset) * subset_percent)
-    subset_indices = random.sample(range(len(full_dataset)), subset_size)
-
-    subset_dataset = torch.utils.data.Subset(full_dataset, subset_indices)
-    test_loader = torch.utils.data.DataLoader(
-        subset_dataset, batch_size=batch_size, shuffle=False
-    )
-    return test_loader
+def image_loader(dataset, batch_size, workers, device):
+    return DataLoader(dataset, batch_size=batch_size, num_workers=workers,
+                      pin_memory=device.type == "cuda", persistent_workers=workers > 0)

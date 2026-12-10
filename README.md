@@ -1,75 +1,38 @@
 # Matryoshka Vision Transformers
 
-Dynamic, sliceable MLP blocks for ViTs so you can trade hidden-dimension size for latency and activation memory at inference time without retraining from scratch. This repo wraps torchvision ViTs with a **Dynamic MLP (Matryoshka) layer** plus tooling to reorder neurons by importance and run sliced variants.
+Slice the hidden layers of a pretrained ViT-B/16 at inference time. The benchmark compares the checkpoint’s original neuron order with empirical K-FAC ranking under the same neuron budget, from full width down to 30%.
 
-## TL;DR results (ImageNet-1k, ViT-B/L/H)
-- Slice the MLP to 90% of its width and retain ~76–88% top-1 (e.g., ViT-B-16: 76.5% vs 76.6% full). Accuracy drops sharply past 70–60%, especially for activation-magnitude ordering.
-- Gradient-based ordering was most stable; K-FAC helped at light slicing but collapsed at aggressive cuts without re-optimizing.
-- Latency/activation wins scale linearly with the slice (e.g., ViT-B-16: ~18% latency and ~8% activation reduction at 90%; ~28% latency and ~31% activation reduction at 60%).
+At 90% retained width, global K-FAC matched the full model’s 81.03% top-1 accuracy to two decimal places. At 50% width, it reached 51.55% top-1 versus 16.94% with the original neuron order.
 
-## Repo map
-- `models/` — ViT definitions with the Matryoshka MLP (`matryoshka_layer.py`, `vit_b_16.py`, `ViT.py`).
-- `utils/` — data loaders, importance scoring (K-FAC/grad/activations), weight reordering, evaluation, and a dummy-data smoke test.
-- `batch-files/` — example Slurm jobs for running on ImageNet.
-- `assets/` — plots generated during analysis.
+![ImageNet top-1 accuracy from 50% to 100% retained MLP width for original-order and K-FAC ViT-B/16](reports/accuracy_width.png)
 
-## Setup
+[Measured results](reports/results.csv) · [Latency comparison](reports/accuracy_latency.png) · [Calibration manifest](reports/calibration.txt)
+
+## Run the benchmark
+
+Use Python 3.11 and the PyTorch CUDA 12.8 wheel on an NVIDIA GPU. ImageNet can be supplied as an extracted `val/<WNID>/` tree or as the official validation and development-kit archives in the same directory. [PyTorch installation reference](https://pytorch.org/get-started/previous-versions/) · [ImageNet downloads](https://image-net.org/challenges/LSVRC/2012/2012-downloads.php)
+
 ```bash
-conda env create -f vit_env.yml
-conda activate vit_env
-```
-Weights are ignored by git; place pretrained weights in `weights/`, e.g. `weights/vit_b_16_mat.pth` from torchvision ViT-B-16 (ImageNet-1k) mapped via `utils/weight_init.py`.
-
-Data defaults to ImageNet paths under `/scratch-nvme/...`; adjust `DATA_PATH`, `LABEL_PATH`, and `CLASSES_FILE` in `utils/data.py` if yours differ.
-
-Env overrides (optional):
-```
-export IMAGENET_DATA=/path/to/val
-export IMAGENET_LABELS=/path/to/Annotations/CLS-LOC/val
-export IMAGENET_CLASSES=/path/to/LOC_synset_mapping.txt
-export VIT_WEIGHTS=/path/to/vit_b_16_mat.pth
-export KFAC_DAMPING=1e-3
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install torch==2.11.0 torchvision==0.26.0 --index-url https://download.pytorch.org/whl/cu128
+python -m pip install numpy==1.26.4 pillow==12.2.0 scipy==1.17.1
+python -m utils.weight_init
+python run_imagenet.py --imagenet-root /path/to/imagenet --device cuda
+python benchmark_imagenet.py --run-dir binaries/benchmark --device cuda
 ```
 
-## Quick smoke test (no ImageNet needed)
-Runs a tiny synthetic batch to verify the pipeline:
-```bash
-python -m utils.smoke_test --weights weights/vit_b_16_mat.pth
-```
+The commands write the reordered checkpoint, accuracy CSV, individual timing records, and combined results under `binaries/benchmark`. Run `make smoke test` to check the algorithm without ImageNet or pretrained weights. Use the [CPU wheels](https://pytorch.org/get-started/previous-versions/#v2110) for CPU-only checks. `run_imagenet.py --pilot 16 --device cpu` checks the dataset-to-accuracy workflow on a small subset once ImageNet and the checkpoint are available.
 
-## Reordering neurons
-Produce a permutation based on importance scores and save reordered weights:
-```bash
-# Activation-magnitude (default, uses weights/vit_b_16_mat.pth)
-python -m utils.weight_reorder --loss-type mag
+## Measurement protocol
 
-# K-FAC (second-order) if you have losses/losses_kfac.pth
-python -m utils.weight_reorder --loss-type kfac
-```
-This writes `weights/vit_b_16_reordered_<loss_type>.pth`.
+- **Accuracy.** Reserve 8,192 fixed ImageNet validation images for FP32 K-FAC calibration. Evaluate all widths on the same 41,808 remaining images using the torchvision checkpoint transforms and FP16 inference. There is one shared full-width point. Each sliced pair retains the same total number of MLP neurons.
+- **Latency and memory.** Time FP32, batch-one forwards on an RTX 3090 with inputs already on the GPU. Use 50 warm-up forwards and 400 timed forwards in each mode. The reported peak is PyTorch CUDA allocated memory during a warm forward in an isolated process.
+- **Compute.** The CSV reports analytical matrix MACs for the linear layers, patch projection, and attention matrix products. Parameter storage remains fixed since each width uses slices of the same checkpoint.
 
-## Evaluate sliced models
-Requires ImageNet val data at the configured paths:
-```bash
-# Evaluate reordered weights at several slice settings
-python -m utils.eval --loss-type grad
+## Research notes
 
-# Evaluate K-FAC reordered weights
-python -m utils.eval --loss-type kfac
-```
-`m_lists` inside `utils/eval.py` control the per-layer hidden sizes (e.g., 3072, 3000, 1536). Top-1/Top-5 are reported for each slice.
+- [Neuron-reordering demo](notebooks/neuron_reordering.ipynb) verifies full-width equivalence on a tiny MLP.
+- [Iterative pruning comparison](notebooks/iterative_pruning.ipynb) explores layer order using a separate fixed 512-image calibration subset.
 
-Make targets:
-```bash
-make reorder   # reorder with activation magnitude
-make eval      # evaluate reordered weights
-make smoke     # synthetic smoke test (no ImageNet)
-```
-
-## Notes / caveats
-- Slicing past ~70% MLP width causes significant accuracy loss unless you re-optimize; gradient ordering was the most robust in our runs.
-- K-FAC estimates helped light slicing but degraded at heavier cuts without interleaved updates.
-- Slurm scripts assume a GPU partition and the above ImageNet paths; tweak resource requests and paths as needed.
-
-## Further reading
-The accompanying thesis describes the Dynamic MLP layer, permutation symmetry for reordering, and comparative results across activation, gradient, and K-FAC importance scoring.
+Install `jupyter` and `matplotlib` to run the notebooks. The [original thesis experiments](https://github.com/LucVermeer/matryoshka-mlp/tree/4ac3d63c1d7b0527aa0f68186f448439caa95f9e) are in Git history.
